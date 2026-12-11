@@ -57,7 +57,7 @@ export function ThemeRippleOverlay({
 }: {
   registerTrigger: (fn: (payload: RippleTriggerPayload) => void) => void
 }) {
-  const normalMapUrl = useMemo(buildRadialNormalMap, [])
+  const normalMapUrl = useMemo(() => buildRadialNormalMap(), [])
   const filterRef = useRef<SVGFilterElement>(null)
   const feImageRef = useRef<SVGFEImageElement>(null)
   const dispRef = useRef<SVGFEDisplacementMapElement>(null)

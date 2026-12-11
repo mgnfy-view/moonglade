@@ -21,10 +21,6 @@ export default function DocsPage() {
   const nextDoc = currentIdx < DOCS_ENTRIES.length - 1 ? DOCS_ENTRIES[currentIdx + 1] : null
 
   useEffect(() => {
-    setMobileOpen(false)
-  }, [activeDoc.slug])
-
-  useEffect(() => {
     if (!hash) {
       window.scrollTo({ top: 0 })
       return
@@ -40,10 +36,7 @@ export default function DocsPage() {
   }, [activeDoc.slug, hash])
 
   useEffect(() => {
-    if (!hasToc) {
-      setActiveHeading('')
-      return
-    }
+    if (!hasToc) return
 
     const elements = activeDoc.headings
       .map((heading) => document.getElementById(heading.id))
@@ -83,6 +76,7 @@ export default function DocsPage() {
                     <Link
                       to={`/docs/${entry.slug}`}
                       aria-current={isActive ? 'page' : undefined}
+                      onClick={() => setMobileOpen(false)}
                       className={`flex min-h-[38px] items-center border-l-2 px-2.5 py-1.5 text-[13px] transition-colors ${
                         isActive
                           ? 'border-accent bg-surface font-medium text-ink'

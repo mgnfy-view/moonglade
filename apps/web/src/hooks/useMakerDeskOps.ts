@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { isAddressEqual, parseUnits, zeroAddress, type Address, type Hex } from 'viem'
-import { useAccount, useSwitchChain, useWalletClient } from 'wagmi'
+import { useActiveWallet } from './useActiveWallet'
 import type { ReceiptPayload } from '../components/shared/TxReceiptModal'
 import { aquaAbi, erc20Abi, hookAbi, midnightAbi, noteAbi } from '../lib/abis'
 import { publicClient } from '../lib/client'
@@ -15,6 +15,7 @@ import {
 } from '../lib/curve'
 import { discoverAllDesks, loadDeskSnapshot } from '../lib/desks'
 import { friendlyError } from '../lib/errors'
+import { queryKeys } from '../lib/queryKeys'
 import { sendContractTx } from '../lib/tx'
 
 const MAX_TICK = 6744n
@@ -35,9 +36,7 @@ export interface ReconfigureInputs {
 }
 
 export function useMakerDeskOps(hookAddress: Address) {
-  const { address, chainId, isConnected } = useAccount()
-  const { data: wallet } = useWalletClient()
-  const { switchChainAsync } = useSwitchChain()
+  const { address, chainId, isConnected, wallet, switchChainAsync } = useActiveWallet()
   const queryClient = useQueryClient()
 
   const [busy, setBusy] = useState(false)
@@ -49,7 +48,7 @@ export function useMakerDeskOps(hookAddress: Address) {
   const isWrongChain = isConnected && chainId !== CHAIN.id
 
   const deskQuery = useQuery({
-    queryKey: ['desk-snapshot', CHAIN.id, hookAddress, address ?? 'anon'],
+    queryKey: queryKeys.desks.detail(hookAddress, address),
     queryFn: () => loadDeskSnapshot(hookAddress, address),
     enabled: !busy,
     staleTime: 8_000,
@@ -58,7 +57,7 @@ export function useMakerDeskOps(hookAddress: Address) {
   })
 
   const siblingQuery = useQuery({
-    queryKey: ['desk-discovery', CHAIN.id],
+    queryKey: queryKeys.desks.all(),
     queryFn: discoverAllDesks,
     staleTime: 15_000,
   })
@@ -79,8 +78,9 @@ export function useMakerDeskOps(hookAddress: Address) {
   const refreshAll = async () => {
     await Promise.all([
       deskQuery.refetch(),
-      queryClient.invalidateQueries({ queryKey: ['desk-discovery'] }),
-      queryClient.invalidateQueries({ queryKey: ['portfolio-positions'] }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.desks.all() }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.portfolio.all() }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.notes.all() }),
     ])
   }
 

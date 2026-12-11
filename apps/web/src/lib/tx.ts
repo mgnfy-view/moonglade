@@ -24,10 +24,12 @@ export async function assertConnectedWallet(wallet: WalletClient, expectedAccoun
     publicClient.getChainId(),
     wallet.getAddresses(),
   ])
+  const resolvedAddress = wallet.account?.address ?? accounts[0]
   if (
-    connectedChain !== CHAIN.id || rpcChain !== CHAIN.id ||
-    !accounts[0] ||
-    !isAddressEqual(accounts[0], expectedAccount)
+    connectedChain !== CHAIN.id ||
+    rpcChain !== CHAIN.id ||
+    !resolvedAddress ||
+    !isAddressEqual(resolvedAddress, expectedAccount)
   ) {
     throw new Error('Wallet account or network changed. Reconnect on Base before continuing.')
   }
@@ -72,7 +74,7 @@ export async function sendContractTx({
   onStatus?.(`Confirm in wallet: ${label}`)
   const hash = await wallet.writeContract({
     ...request,
-    account,
+    account: wallet.account ?? account,
     chain: CHAIN,
     gas,
   })

@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { decodeEventLog, isAddressEqual, parseAbi, type Address, type Hex } from 'viem'
-import { useAccount, useSwitchChain, useWalletClient } from 'wagmi'
+import { useActiveWallet } from './useActiveWallet'
 import type { ReceiptPayload } from '../components/shared/TxReceiptModal'
 import { erc20Abi, midnightAbi, noteAbi, routerAbi } from '../lib/abis'
 import { publicClient } from '../lib/client'
+import { queryKeys } from '../lib/queryKeys'
 import {
   CHAIN,
   CONTRACTS,
@@ -21,6 +22,7 @@ import {
   type DeskQuote,
   type DeskSnapshot,
 } from '../lib/desks'
+import { getRuntimeEnvironment } from '../lib/environment'
 import { friendlyError } from '../lib/errors'
 import { buildTakerTraits } from '../lib/traits'
 import { sendContractTx, type ContractWriteSpec, type TxStepItem } from '../lib/tx'
@@ -42,9 +44,8 @@ export function useDeskTrade({
   collateralAmount: string
   slippageBps: number
 }) {
-  const { address, chainId, isConnected } = useAccount()
-  const { data: wallet } = useWalletClient()
-  const { switchChainAsync } = useSwitchChain()
+  const { address, chainId, isConnected, wallet, switchChainAsync } = useActiveWallet()
+  const queryClient = useQueryClient()
 
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState('')
@@ -54,16 +55,13 @@ export function useDeskTrade({
   const [completedIds, setCompletedIds] = useState<string[]>([])
   const [stepHashes, setStepHashes] = useState<Record<string, Hex>>({})
   const [receiptModal, setReceiptModal] = useState<ReceiptPayload | null>(null)
-  const [now, setNow] = useState(Date.now())
+  const [now, setNow] = useState(() => Date.now())
 
   const lock = useRef(false)
   const context = `${hookAddress}:${address ?? ''}:${chainId ?? ''}:${mode}:${amount}:${collateralAmount}:${slippageBps}`
-  const latestContext = useRef(context)
-  latestContext.current = context
-
-  const isWrongChain = isConnected && chainId !== CHAIN.id
-
-  useEffect(() => {
+  const [prevContext, setPrevContext] = useState(context)
+  if (prevContext !== context) {
+    setPrevContext(context)
     setActionError(null)
     setStatus('')
     setActiveStepId(null)
@@ -71,7 +69,14 @@ export function useDeskTrade({
     setCompletedIds([])
     setStepHashes({})
     setReceiptModal(null)
-  }, [context])
+  }
+
+  const latestContext = useRef(context)
+  useEffect(() => {
+    latestContext.current = context
+  })
+
+  const isWrongChain = isConnected && chainId !== CHAIN.id
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 5000)
@@ -79,7 +84,7 @@ export function useDeskTrade({
   }, [])
 
   const snapshotQuery = useQuery({
-    queryKey: ['desk-snapshot', CHAIN.id, hookAddress, address ?? 'anon'],
+    queryKey: queryKeys.desks.detail(hookAddress, address),
     queryFn: () => loadDeskSnapshot(hookAddress, address),
     enabled: !busy,
     staleTime: 10_000,
@@ -114,17 +119,15 @@ export function useDeskTrade({
   const quoteAccount = address ?? ('0x000000000000000000000000000000000000dEaD' as Address)
 
   const quoteQuery = useQuery({
-    queryKey: [
-      'desk-quote',
-      CHAIN.id,
+    queryKey: queryKeys.desks.quote(
       hookAddress,
       snapshot?.strategyHash,
       quoteAccount,
       mode,
-      parsedAmount.toString(),
+      parsedAmount,
       slippageBps,
-      snapshot?.blockNumber.toString(),
-    ],
+      snapshot?.blockNumber,
+    ),
     queryFn: () => quoteDeskSwap(snapshot!, quoteAccount, mode, parsedAmount, slippageBps),
     enabled:
       !!snapshot &&
@@ -483,6 +486,7 @@ export function useDeskTrade({
       const loanDec = current.loanToken.decimals
       const noteDec = current.noteToken.decimals
 
+      const envLabel = getRuntimeEnvironment().mode === 'demo' ? 'Base Fork (Demo)' : CHAIN.name
       setReceiptModal({
         title:
           mode === 'lend'
@@ -490,7 +494,7 @@ export function useDeskTrade({
             : mode === 'borrow'
               ? 'Borrow complete'
               : 'Early exit complete',
-        subtitle: `Confirmed on ${CHAIN.name} (${shortAddressLabel(current.hookAddress)}).`,
+        subtitle: `Confirmed on ${envLabel} (${shortAddressLabel(current.hookAddress)}).`,
         hash: receipt.transactionHash,
         rows: filledIn === undefined || filledOut === undefined ? [{ label: 'Fill amounts', value: 'Unavailable in receipt' }] : [
           {
@@ -506,7 +510,11 @@ export function useDeskTrade({
 
       setStatus('Transaction confirmed. Refreshing balances.')
       setActiveStepId(null)
-      await snapshotQuery.refetch()
+      await Promise.all([
+        snapshotQuery.refetch(),
+        queryClient.invalidateQueries({ queryKey: queryKeys.desks.all() }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.portfolio.all() }),
+      ])
     } catch (failure) {
       if (latestContext.current === executionContext) {
         setActionError(friendlyError(failure))
@@ -521,6 +529,7 @@ export function useDeskTrade({
 
   const nextActionVerb = mode === 'lend' ? 'Lend' : mode === 'borrow' ? 'Borrow' : 'Sell'
   const loanSymbol = snapshot?.loanToken.symbol ?? 'USDC'
+  const actionSymbol = mode === 'sell' ? (snapshot?.noteToken.symbol ?? 'mgNOTE') : loanSymbol
   const actionLabel = !isConnected
     ? 'Connect wallet'
     : isWrongChain
@@ -528,7 +537,7 @@ export function useDeskTrade({
       : busy
         ? 'Transaction in progress'
         : steps.some((s, i) => !s.done && i < steps.length - 1)
-          ? `Prepare & ${nextActionVerb.toLowerCase()} ${loanSymbol}`
+          ? `Prepare & ${nextActionVerb.toLowerCase()} ${actionSymbol}`
           : mode === 'lend'
             ? `Lend ${loanSymbol}`
             : mode === 'borrow'
@@ -554,7 +563,10 @@ export function useDeskTrade({
     execute,
     refresh,
     receiptModal,
-    dismissReceipt: () => setReceiptModal(null),
+    dismissReceipt: () => {
+      setReceiptModal(null)
+      setStatus('')
+    },
     risk:
       snapshot && quote
         ? {

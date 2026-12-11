@@ -6,6 +6,22 @@ import { moongladeDocsPlugin } from './vite-plugins/moongladeDocsPlugin'
 
 export default defineConfig({
   plugins: [tailwindcss(), react(), moongladeDocsPlugin()],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined
+          if (/(^|[\\/])(wagmi|viem|@wagmi|@rainbow-me|@tanstack[\\/]react-query)([\\/]|@)/.test(id)) {
+            return 'vendor-web3'
+          }
+          if (/(^|[\\/])(motion|framer-motion|lenis)([\\/]|@)/.test(id)) {
+            return 'vendor-motion'
+          }
+          return undefined
+        },
+      },
+    },
+  },
   server: {
     host: '0.0.0.0',
     port: 5173,

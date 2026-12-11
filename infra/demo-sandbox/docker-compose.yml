@@ -1,0 +1,81 @@
+services:
+  anvil:
+    image: ghcr.io/foundry-rs/foundry:latest
+    restart: unless-stopped
+    entrypoint: ["anvil"]
+    command:
+      - "--host"
+      - "0.0.0.0"
+      - "--port"
+      - "8545"
+      - "--chain-id"
+      - "${DEMO_CHAIN_ID:-8453}"
+      - "--fork-url"
+      - "${BASE_FORK_RPC_URL:-https://base-rpc.publicnode.com}"
+      - "--steps-tracing"
+      - "--state"
+      - "/data/anvil-state.json"
+      - "--state-interval"
+      - "60"
+    volumes:
+      - sandbox_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "cast block-number --rpc-url http://127.0.0.1:8545 || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  gateway:
+    build:
+      context: ./gateway
+    restart: unless-stopped
+    depends_on:
+      anvil:
+        condition: service_healthy
+    environment:
+      PORT: "8787"
+      ANVIL_URL: "http://anvil:8545"
+      MANIFEST_PATH: "/data/demo-manifest.json"
+      DEMO_CHAIN_ID: "${DEMO_CHAIN_ID:-8453}"
+      DEMO_DEPLOYER_PRIVATE_KEY: "${DEMO_DEPLOYER_PRIVATE_KEY}"
+      DEMO_TREASURY_PRIVATE_KEY: "${DEMO_TREASURY_PRIVATE_KEY}"
+      FUND_COOLDOWN_MS: "${FUND_COOLDOWN_MS:-60000}"
+      CORS_ALLOWED_ORIGINS: "${CORS_ALLOWED_ORIGINS:-*}"
+    volumes:
+      - sandbox_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8787/health >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  otterscan:
+    image: otterscan/otterscan:latest
+    restart: unless-stopped
+    depends_on:
+      gateway:
+        condition: service_healthy
+    environment:
+      ERIGON_URL: "https://${RPC_DOMAIN}"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - gateway
+      - otterscan
+    environment:
+      RPC_DOMAIN: "${RPC_DOMAIN}"
+      EXPLORER_DOMAIN: "${EXPLORER_DOMAIN}"
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  sandbox_data:
+  caddy_data:
+  caddy_config:

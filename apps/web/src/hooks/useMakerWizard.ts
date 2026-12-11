@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   decodeEventLog,
+  encodeDeployData,
   isAddress,
   isAddressEqual,
   parseAbi,
@@ -10,7 +11,9 @@ import {
   type Address,
   type Hex,
 } from 'viem'
-import { useAccount, useSwitchChain, useWalletClient } from 'wagmi'
+import { useActiveWallet } from './useActiveWallet'
+import { getActiveKnownMarkets } from '../lib/environment'
+import { useEnvironment } from '../theme/EnvironmentProvider'
 import type { ReceiptPayload } from '../components/shared/TxReceiptModal'
 import {
   aquaAbi,
@@ -42,6 +45,7 @@ import {
   type MakerWizardDraft,
 } from '../lib/desks'
 import { friendlyError } from '../lib/errors'
+import { queryKeys } from '../lib/queryKeys'
 import { assertConnectedWallet, sendContractTx, type TxStepItem } from '../lib/tx'
 
 const FACTORY_EVENTS = parseAbi([
@@ -49,9 +53,8 @@ const FACTORY_EVENTS = parseAbi([
 ])
 
 export function useMakerWizard(initialDraftId?: string) {
-  const { address, chainId, isConnected } = useAccount()
-  const { data: wallet } = useWalletClient()
-  const { switchChainAsync } = useSwitchChain()
+  const { address, chainId, isConnected, wallet, switchChainAsync } = useActiveWallet()
+  const { mode: envMode } = useEnvironment()
   const queryClient = useQueryClient()
 
   const initialDraft = useMemo(() => {
@@ -64,14 +67,16 @@ export function useMakerWizard(initialDraftId?: string) {
     () => initialDraft?.id ?? `draft-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
   )
   const [step, setStep] = useState<number>(initialDraft?.hookAddress ? 5 : 1)
-  const [marketId, setMarketId] = useState<string>(initialDraft?.marketId ?? MARKET_ID)
+  const [marketId, setMarketId] = useState<string>(
+    initialDraft?.marketId ?? getActiveKnownMarkets()[0]?.marketId ?? MARKET_ID,
+  )
   const [noteAddress, setNoteAddress] = useState<Address | undefined>(initialDraft?.noteAddress)
-  const [hookAddress, setHookAddress] = useState<Address | undefined>(initialDraft?.hookAddress)
+  const [storedHookAddress, setHookAddress] = useState<Address | undefined>(initialDraft?.hookAddress)
 
   // Step 2: Curve & Virtual Budgets
-  const [sensitivity, setSensitivity] = useState(initialDraft?.sensitivity ?? '0.1')
+  const [sensitivity, setSensitivity] = useState(initialDraft?.sensitivity ?? '0.5')
   const [rateFloorPct, setRateFloorPct] = useState(initialDraft?.rateFloorPct ?? '0.5')
-  const [feeBps, setFeeBps] = useState(initialDraft?.feeBps ?? '30')
+  const [feeBps, setFeeBps] = useState(initialDraft?.feeBps ?? '10')
   const [virtualLoan, setVirtualLoan] = useState(initialDraft?.virtualLoan ?? '100')
   const [virtualNote, setVirtualNote] = useState(initialDraft?.virtualNote ?? '110')
 
@@ -100,23 +105,28 @@ export function useMakerWizard(initialDraftId?: string) {
     : undefined
 
   const finished = useRef(false)
-  const pendingDeployment = txHashes.deployHook && !hookAddress
+  const deployTxHash = txHashes.deployHook
   const recovery = useQuery({
-    queryKey: ['recover-deployment', CHAIN.id, txHashes.deployHook],
-    enabled: !!pendingDeployment && !busy,
-    queryFn: () => publicClient.waitForTransactionReceipt({hash: txHashes.deployHook}),
+    queryKey: ['recover-deployment', envMode, CHAIN.id, deployTxHash],
+    enabled: Boolean(deployTxHash && !storedHookAddress && !busy),
+    queryFn: () => publicClient.waitForTransactionReceipt({ hash: deployTxHash! }),
     retry: false,
   })
+  const recoveredHook =
+    recovery.data?.status === 'success' && recovery.data.contractAddress
+      ? recovery.data.contractAddress
+      : undefined
+  const hookAddress = storedHookAddress ?? recoveredHook
+  const pendingDeployment = Boolean(
+    deployTxHash &&
+      !hookAddress &&
+      !(recovery.data && (recovery.data.status !== 'success' || !recovery.data.contractAddress)),
+  )
   useEffect(() => {
-    const receipt = recovery.data
-    if (!pendingDeployment || !receipt) return
-    if (receipt.status === 'success' && receipt.contractAddress) {
-      setHookAddress(receipt.contractAddress)
-      registerKnownDeskAddress(receipt.contractAddress)
-    } else {
-      setTxHashes(({deployHook: _failed, ...rest}) => rest)
+    if (recoveredHook) {
+      registerKnownDeskAddress(recoveredHook)
     }
-  }, [pendingDeployment, recovery.data])
+  }, [recoveredHook])
 
   // Persist public-only draft fields cleanly (never secrets)
   useEffect(() => {
@@ -163,7 +173,7 @@ export function useMakerWizard(initialDraftId?: string) {
   ])
 
   const marketQuery = useQuery({
-    queryKey: ['wizard-market', CHAIN.id, validMarketId ?? 'none'],
+    queryKey: queryKeys.wizard.market(validMarketId),
     queryFn: () => loadMidnightMarket(validMarketId!),
     enabled: !!validMarketId,
     staleTime: 15_000,
@@ -173,19 +183,13 @@ export function useMakerWizard(initialDraftId?: string) {
   const marketInfo = marketQuery.data
   const resolvedNote = marketInfo?.existingNote ?? undefined
 
-  useEffect(() => {
-    if (marketInfo?.existingNote && !noteAddress) {
-      setNoteAddress(marketInfo.existingNote)
-    }
-  }, [marketInfo?.existingNote, noteAddress])
-
   const loanDecimals = marketInfo?.loanToken.decimals ?? 6
   const selectedCollateral =
     marketInfo?.collaterals[collateralIndex] ?? marketInfo?.collaterals[0]
   const collDecimals = selectedCollateral?.token.decimals ?? 18
 
   const hookQuery = useQuery({
-    queryKey: ['wizard-hook', CHAIN.id, hookAddress ?? 'none', address ?? 'anon'],
+    queryKey: queryKeys.wizard.hook(hookAddress, address),
     queryFn: () => loadDeskSnapshot(hookAddress!, address),
     enabled: !!hookAddress && isAddress(hookAddress) && !busy,
     staleTime: 5_000,
@@ -265,15 +269,14 @@ export function useMakerWizard(initialDraftId?: string) {
 
   // Live YieldSpace preview from onchain YieldSpaceCurve contract
   const previewQuery = useQuery({
-    queryKey: [
-      'wizard-curve-preview',
-      CHAIN.id,
-      resolvedNote ?? 'none',
-      parsedCurve.data ?? 'bad',
-      parsedCurve.vLoan?.toString() ?? '0',
-      parsedCurve.vNote?.toString() ?? '0',
-      marketInfo?.timestamp.toString() ?? '0',
-    ],
+    queryKey: queryKeys.wizard.preview(
+      resolvedNote,
+      parsedCurve.data,
+      parsedCurve.vLoan,
+      parsedCurve.vNote,
+      marketInfo?.market.maturity,
+      marketInfo?.timestamp,
+    ),
     queryFn: async () => {
       const targetNote = resolvedNote!
       const [supply, payoutRaw] = await Promise.all([
@@ -387,14 +390,28 @@ export function useMakerWizard(initialDraftId?: string) {
     setError(null)
     try {
       await assertConnectedWallet(wallet, address)
+      setStatus('Estimating gas for MoongladeDeskHook deployment…')
+
+      const deployData = encodeDeployData({
+        abi: MOONGLADE_DESK_HOOK_ARTIFACT.constructorAbi,
+        bytecode: MOONGLADE_DESK_HOOK_ARTIFACT.bytecode,
+        args: [address, resolvedNote, CONTRACTS.router],
+      })
+      const estimatedGas = await publicClient.estimateGas({
+        account: address,
+        data: deployData,
+      })
+      const gas = (estimatedGas * 130n + 99n) / 100n
+
       setStatus('Confirm MoongladeDeskHook deployment in wallet…')
 
       const hash = await wallet.deployContract({
         abi: MOONGLADE_DESK_HOOK_ARTIFACT.constructorAbi,
         bytecode: MOONGLADE_DESK_HOOK_ARTIFACT.bytecode,
         args: [address, resolvedNote, CONTRACTS.router],
-        account: address,
+        account: wallet.account ?? address,
         chain: CHAIN,
+        gas,
       })
       setTxHashes((prev) => ({ ...prev, deployHook: hash }))
       setStatus('Waiting for MoongladeDeskHook deployment confirmation…')
@@ -738,7 +755,8 @@ export function useMakerWizard(initialDraftId?: string) {
       setStatus('All desk setup steps complete.')
       await Promise.all([
         hookQuery.refetch(),
-        queryClient.invalidateQueries({ queryKey: ['desk-discovery'] }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.desks.all() }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.portfolio.all() }),
       ])
     } catch (err) {
       setError(friendlyError(err))

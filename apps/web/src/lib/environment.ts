@@ -1,0 +1,269 @@
+import {
+  MethodNotSupportedRpcError,
+  createWalletClient,
+  http,
+  type Address,
+  type Hex,
+  type Transport,
+  type WalletClient,
+} from 'viem'
+import { privateKeyToAccount } from 'viem/accounts'
+import { base } from 'viem/chains'
+import { RPC_URL } from './contracts'
+
+export type AppEnvironmentMode = 'mainnet' | 'demo'
+
+export interface DemoManifest {
+  chainId: number
+  seededAt: string
+  faucetTreasury: Address
+  deskA: {
+    hook: Address
+    note: Address
+    marketId: Hex
+    maker: Address
+    maturity: string
+    symbol: string
+  }
+  noteB: {
+    note: Address
+    marketId: Hex
+    maturity: string
+    symbol: string
+    withdrawable: string
+  }
+  contracts: Record<string, Address>
+}
+
+export interface FundSandboxResponse {
+  ok: boolean
+  recipient: Address
+  chainId: number
+  amounts: {
+    eth: string
+    usdc: string
+    weth: string
+    maturedNote: string
+  }
+  maturedNoteAddress: Address | null
+  maturedMarketId: Hex | null
+  txHashes: Array<{ asset: string; amount: string; hash: Hex }>
+}
+
+export interface RuntimeEnvironmentConfig {
+  mode: AppEnvironmentMode
+  scopeKey: AppEnvironmentMode
+  label: string
+  rpcUrl: string
+  explorerUrl: string
+  manifestUrl: string | null
+  faucetUrl: string | null
+}
+
+const ENV_SESSION_KEY = 'moonglade-env-mode:v1'
+const MAINNET_EXPLORER_URL = 'https://basescan.org'
+const DEFAULT_DEMO_RPC_URL = 'https://rpc.140-245-31-39.sslip.io'
+const DEFAULT_DEMO_EXPLORER_URL = 'https://explorer.140-245-31-39.sslip.io'
+
+const DEFAULT_MAINNET_DESK_HOOK = '0x4c448fB2E4966d653F5A70Bb1eDd58EF926Cac1b' as Address
+const DEFAULT_MAINNET_MARKET_ID =
+  '0x2231090fb0a9859a42ec77b8db118af2f725d06471390e326fbe5eeb9724af02' as Hex
+
+function trimTrailingSlash(url: string): string {
+  return url.replace(/\/+$/, '')
+}
+
+export function getMainnetRpcUrl(): string {
+  return RPC_URL
+}
+
+export function getDemoRpcBaseUrl(): string {
+  return trimTrailingSlash(import.meta.env.VITE_DEMO_RPC_URL?.trim() || DEFAULT_DEMO_RPC_URL)
+}
+
+export function getDemoExplorerBaseUrl(): string {
+  return trimTrailingSlash(
+    import.meta.env.VITE_DEMO_EXPLORER_URL?.trim() || DEFAULT_DEMO_EXPLORER_URL,
+  )
+}
+
+function resolveInitialMode(): AppEnvironmentMode {
+  if (typeof window === 'undefined') return 'mainnet'
+  try {
+    const param = new URLSearchParams(window.location.search).get('env')
+    if (param === 'demo' || param === 'mainnet') {
+      window.sessionStorage.setItem(ENV_SESSION_KEY, param)
+      return param
+    }
+    const stored = window.sessionStorage.getItem(ENV_SESSION_KEY)
+    if (stored === 'demo' || stored === 'mainnet') return stored
+  } catch {
+    // Ignore URL or sessionStorage read failures.
+  }
+  return 'mainnet'
+}
+
+let currentMode: AppEnvironmentMode = resolveInitialMode()
+let currentManifest: DemoManifest | null = null
+
+export function getRuntimeEnvironment(): RuntimeEnvironmentConfig {
+  if (currentMode === 'demo') {
+    const demoBase = getDemoRpcBaseUrl()
+    return {
+      mode: 'demo',
+      scopeKey: 'demo',
+      label: 'Demo Sandbox',
+      rpcUrl: demoBase,
+      explorerUrl: getDemoExplorerBaseUrl(),
+      manifestUrl: `${demoBase}/manifest`,
+      faucetUrl: `${demoBase}/fund`,
+    }
+  }
+  return {
+    mode: 'mainnet',
+    scopeKey: 'mainnet',
+    label: 'Base Mainnet',
+    rpcUrl: getMainnetRpcUrl(),
+    explorerUrl: MAINNET_EXPLORER_URL,
+    manifestUrl: null,
+    faucetUrl: null,
+  }
+}
+
+export function setRuntimeEnvironment(mode: AppEnvironmentMode): RuntimeEnvironmentConfig {
+  currentMode = mode
+  if (typeof window !== 'undefined') {
+    try {
+      window.sessionStorage.setItem(ENV_SESSION_KEY, mode)
+    } catch {
+      // Ignore sessionStorage errors.
+    }
+  }
+  return getRuntimeEnvironment()
+}
+
+export function getDemoManifest(): DemoManifest | null {
+  return currentManifest
+}
+
+export function setDemoManifest(manifest: DemoManifest | null): void {
+  currentManifest = manifest
+}
+
+export function getActiveExplorerBaseUrl(): string {
+  return getRuntimeEnvironment().explorerUrl
+}
+
+export function getActiveDefaultDeskHook(): Address {
+  if (currentMode === 'demo' && currentManifest?.deskA?.hook) {
+    return currentManifest.deskA.hook
+  }
+  return DEFAULT_MAINNET_DESK_HOOK
+}
+
+export function getActiveKnownMarkets(): Array<{ marketId: Hex; label: string }> {
+  if (currentMode === 'demo') {
+    if (!currentManifest) return []
+    const entries: Array<{ marketId: Hex; label: string }> = [
+      {
+        marketId: currentManifest.deskA.marketId,
+        label: `Demo Active Market (${currentManifest.deskA.symbol})`,
+      },
+      {
+        marketId: currentManifest.noteB.marketId,
+        label: `Demo Matured Note (${currentManifest.noteB.symbol})`,
+      },
+    ]
+    const seen = new Set<string>()
+    return entries.filter((entry) => {
+      const key = entry.marketId.toLowerCase()
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
+  }
+  return [
+    {
+      marketId: DEFAULT_MAINNET_MARKET_ID,
+      label: 'Base USDC / WETH (80% LLTV)',
+    },
+  ]
+}
+
+export async function fetchDemoManifest(signal?: AbortSignal): Promise<DemoManifest> {
+  const url = `${getDemoRpcBaseUrl()}/manifest`
+  const res = await fetch(url, { signal, headers: { Accept: 'application/json' } })
+  const data = (await res.json().catch(() => null)) as
+    | (DemoManifest & { error?: string })
+    | null
+  if (!res.ok || !data || !data.deskA?.hook) {
+    throw new Error(data?.error || 'Demo sandbox manifest is currently unavailable.')
+  }
+  return data
+}
+
+export class FaucetCooldownError extends Error {
+  readonly retryAfterSeconds: number
+
+  constructor(message: string, retryAfterSeconds: number) {
+    super(message)
+    this.name = 'FaucetCooldownError'
+    this.retryAfterSeconds = retryAfterSeconds
+  }
+}
+
+export async function requestDemoFunds(address: Address): Promise<FundSandboxResponse> {
+  const res = await fetch(`${getDemoRpcBaseUrl()}/fund`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ address }),
+  })
+  const payload = (await res.json().catch(() => null)) as
+    | (FundSandboxResponse & { error?: string; retryAfterSeconds?: number })
+    | null
+
+  if (res.status === 429) {
+    const headerRetry = Number(res.headers.get('Retry-After') || 0)
+    const retryAfterSeconds = payload?.retryAfterSeconds || headerRetry || 60
+    throw new FaucetCooldownError(
+      payload?.error || `Faucet cooldown active. Try again in ${retryAfterSeconds}s.`,
+      retryAfterSeconds,
+    )
+  }
+
+  if (!res.ok || !payload?.ok) {
+    throw new Error(payload?.error || 'Demo faucet request failed.')
+  }
+
+  return payload
+}
+
+export function createDemoWalletClient(privateKey: Hex): {
+  address: Address
+  wallet: WalletClient
+} {
+  const account = privateKeyToAccount(privateKey)
+  const baseTransport = http(getDemoRpcBaseUrl(), {
+    retryCount: 1,
+    timeout: 20_000,
+  })
+  // Prevent viem from probing `eth_fillTransaction` (blocked on the public demo proxy) before signing locally.
+  const transport: Transport = (params) => {
+    const inner = baseTransport(params)
+    return {
+      ...inner,
+      request: (async (args: { method: string; params?: unknown }) => {
+        if (args.method === 'eth_fillTransaction') {
+          throw new MethodNotSupportedRpcError(new Error('eth_fillTransaction disabled in demo sandbox'))
+        }
+        return inner.request(args as never)
+      }) as typeof inner.request,
+    }
+  }
+  const wallet = createWalletClient({
+    account,
+    chain: base,
+    transport,
+  })
+  return { address: account.address, wallet }
+}

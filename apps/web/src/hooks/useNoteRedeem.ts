@@ -1,7 +1,16 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { decodeEventLog, formatUnits, isAddress, isAddressEqual, parseAbi, type Address, type Hex } from 'viem'
-import { useAccount, useSwitchChain, useWalletClient } from 'wagmi'
+import {
+  decodeEventLog,
+  formatUnits,
+  isAddress,
+  isAddressEqual,
+  parseAbi,
+  zeroAddress,
+  type Address,
+  type Hex,
+} from 'viem'
+import { useActiveWallet } from './useActiveWallet'
 import type { ReceiptPayload } from '../components/shared/TxReceiptModal'
 import { noteAbi } from '../lib/abis'
 import { publicClient } from '../lib/client'
@@ -9,6 +18,7 @@ import { CHAIN } from '../lib/contracts'
 import { formatTokenAmount, parseAmount } from '../lib/curve'
 import { loadNoteRedemptionState } from '../lib/desks'
 import { friendlyError } from '../lib/errors'
+import { queryKeys } from '../lib/queryKeys'
 import { sendContractTx } from '../lib/tx'
 
 const REDEEM_EVENT = parseAbi([
@@ -26,9 +36,7 @@ export function useNoteRedeem({
   receiverInput: string
   allowDustBurn?: boolean
 }) {
-  const { address, chainId, isConnected } = useAccount()
-  const { data: wallet } = useWalletClient()
-  const { switchChainAsync } = useSwitchChain()
+  const { address, chainId, isConnected, wallet, switchChainAsync } = useActiveWallet()
   const queryClient = useQueryClient()
 
   const [busy, setBusy] = useState(false)
@@ -40,9 +48,9 @@ export function useNoteRedeem({
   const isWrongChain = isConnected && chainId !== CHAIN.id
 
   const noteQuery = useQuery({
-    queryKey: ['note-redemption', CHAIN.id, noteAddress, address ?? 'anon'],
+    queryKey: queryKeys.notes.redemption(noteAddress, address),
     queryFn: () => loadNoteRedemptionState(noteAddress, address),
-    enabled: !busy,
+    enabled: !busy && !isAddressEqual(noteAddress, zeroAddress),
     staleTime: 10_000,
     refetchInterval: 15_000,
     retry: 1,
@@ -80,15 +88,7 @@ export function useNoteRedeem({
   const isDustZero = parsedShares > 0n && estimatedProceeds === 0n
 
   const simulateQuery = useQuery({
-    queryKey: [
-      'note-redeem-sim',
-      CHAIN.id,
-      noteAddress,
-      address ?? 'anon',
-      receiver ?? 'none',
-      parsedShares.toString(),
-      state?.blockNumber.toString(),
-    ],
+    queryKey: queryKeys.notes.sim(noteAddress, address, receiver, parsedShares, state?.blockNumber),
     queryFn: async () => {
       const sim = await publicClient.simulateContract({
         address: noteAddress,
@@ -224,8 +224,8 @@ export function useNoteRedeem({
       setStatus('Redemption confirmed.')
       await Promise.all([
         noteQuery.refetch(),
-        queryClient.invalidateQueries({queryKey:['portfolio-positions']}),
-        queryClient.invalidateQueries({ queryKey: ['desk-snapshot'] }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.desks.all() }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.portfolio.all() }),
       ])
     } catch (err) {
       setActionError(friendlyError(err))

@@ -106,8 +106,6 @@ export function LandingScrollProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!isLanding) {
-      setActiveSection(LANDING_SECTIONS[0])
-      setScrollProgress(0)
       targetIdxRef.current = 0
       return
     }
@@ -263,7 +261,13 @@ export function LandingScrollProvider({ children }: { children: ReactNode }) {
   }, [isLanding, getTargets, stepToIndex])
 
   return (
-    <LandingScrollContext.Provider value={{ activeSection, scrollProgress, scrollToSection }}>
+    <LandingScrollContext.Provider
+      value={{
+        activeSection: isLanding ? activeSection : LANDING_SECTIONS[0],
+        scrollProgress: isLanding ? scrollProgress : 0,
+        scrollToSection,
+      }}
+    >
       {children}
     </LandingScrollContext.Provider>
   )

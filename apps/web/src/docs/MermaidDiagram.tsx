@@ -5,12 +5,11 @@ export function MermaidDiagram({ chart }: { chart: string }) {
   const { theme } = useTheme()
   const rawId = useId()
   const renderId = `moonglade-mermaid-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}-${theme}`
-  const [svg, setSvg] = useState<string | null>(null)
-  const [failed, setFailed] = useState(false)
+  const [svgState, setSvgState] = useState<{ renderId: string; svg: string } | null>(null)
+  const [failedId, setFailedId] = useState<string | null>(null)
 
   useEffect(() => {
     let active = true
-    setFailed(false)
 
     import('mermaid')
       .then(async (mod) => {
@@ -37,16 +36,19 @@ export function MermaidDiagram({ chart }: { chart: string }) {
         })
 
         const result = await mermaid.render(renderId, chart)
-        if (active) setSvg(result.svg)
+        if (active) setSvgState({ renderId, svg: result.svg })
       })
       .catch(() => {
-        if (active) setFailed(true)
+        if (active) setFailedId(renderId)
       })
 
     return () => {
       active = false
     }
   }, [chart, theme, renderId])
+
+  const svg = svgState?.renderId === renderId ? svgState.svg : null
+  const failed = failedId === renderId
 
   return (
     <figure className="my-6 overflow-hidden border border-hairline bg-surface">

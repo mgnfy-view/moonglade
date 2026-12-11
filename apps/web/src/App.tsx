@@ -1,9 +1,13 @@
 import { lazy, Suspense, useEffect } from 'react'
+import { QueryErrorResetBoundary } from '@tanstack/react-query'
 import { Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router-dom'
+import { ErrorBoundary } from './ErrorBoundary'
 import { AppShell } from './components/layout/AppShell'
+import { PanelSkeleton, Skeleton } from './components/ui/Skeleton'
 import { LandingScrollProvider } from './hooks/useSectionScroll'
-import { DEFAULT_DESK_HOOK } from './lib/contracts'
+import { getActiveDefaultDeskHook } from './lib/environment'
 import LandingPage from './pages/LandingPage'
+import { useEnvironment } from './theme/EnvironmentProvider'
 
 const MarketsPage = lazy(() => import('./pages/MarketsPage'))
 const DeskPage = lazy(() => import('./pages/DeskPage'))
@@ -16,13 +20,20 @@ const DocsPage = lazy(() => import('./docs/DocsPage'))
 function SwapRedirect() {
   const [params] = useSearchParams()
   const qs = params.toString()
-  return <Navigate to={`/desks/${DEFAULT_DESK_HOOK}${qs ? `?${qs}` : ''}`} replace />
+  return <Navigate to={`/desks/${getActiveDefaultDeskHook()}${qs ? `?${qs}` : ''}`} replace />
 }
 
 function RouteFallback() {
   return (
-    <div className="grid min-h-[50vh] place-items-center text-xs text-ink-muted">
-      Loading Moonglade…
+    <div
+      role="status"
+      aria-busy="true"
+      aria-label="Loading view"
+      className="mx-auto max-w-[920px] space-y-6 px-4 py-12 sm:px-6"
+    >
+      <Skeleton className="h-3 w-32" />
+      <Skeleton className="h-10 w-64" />
+      <PanelSkeleton heightClass="h-56" label="Loading page content" />
     </div>
   )
 }
@@ -37,7 +48,38 @@ function ScrollToTopOnNavigate() {
   return null
 }
 
+function RouteContent() {
+  const { pathname } = useLocation()
+
+  return (
+    <QueryErrorResetBoundary>
+      {({ reset }) => (
+        <ErrorBoundary variant="route" resetKey={pathname} onReset={reset}>
+          <Suspense fallback={<RouteFallback />}>
+            <Routes>
+              <Route path="/" element={<LandingPage />} />
+              <Route path="/markets" element={<MarketsPage />} />
+              <Route path="/makers" element={<MarketsPage />} />
+              <Route path="/desks/:hookAddress" element={<DeskPage />} />
+              <Route path="/swap" element={<SwapRedirect />} />
+              <Route path="/portfolio" element={<PortfolioPage />} />
+              <Route path="/maker" element={<MakerDashboardPage />} />
+              <Route path="/maker/new" element={<MakerNewDeskPage />} />
+              <Route path="/maker/desks/:hookAddress" element={<MakerDeskManagePage />} />
+              <Route path="/docs" element={<DocsPage />} />
+              <Route path="/docs/:slug" element={<DocsPage />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </Suspense>
+        </ErrorBoundary>
+      )}
+    </QueryErrorResetBoundary>
+  )
+}
+
 export default function App() {
+  const { mode } = useEnvironment()
+
   return (
     <LandingScrollProvider>
       <ScrollToTopOnNavigate />
@@ -45,22 +87,7 @@ export default function App() {
         Skip to content
       </a>
       <AppShell>
-        <Suspense fallback={<RouteFallback />}>
-          <Routes>
-            <Route path="/" element={<LandingPage />} />
-            <Route path="/markets" element={<MarketsPage />} />
-            <Route path="/makers" element={<MarketsPage />} />
-            <Route path="/desks/:hookAddress" element={<DeskPage />} />
-            <Route path="/swap" element={<SwapRedirect />} />
-            <Route path="/portfolio" element={<PortfolioPage />} />
-            <Route path="/maker" element={<MakerDashboardPage />} />
-            <Route path="/maker/new" element={<MakerNewDeskPage />} />
-            <Route path="/maker/desks/:hookAddress" element={<MakerDeskManagePage />} />
-            <Route path="/docs" element={<DocsPage />} />
-            <Route path="/docs/:slug" element={<DocsPage />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </Suspense>
+        <RouteContent key={mode} />
       </AppShell>
     </LandingScrollProvider>
   )

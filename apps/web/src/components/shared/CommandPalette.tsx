@@ -114,10 +114,6 @@ export function CommandPalette({
   }, [commands, query])
 
   useEffect(() => {
-    setSelectedIndex(0)
-  }, [query, open])
-
-  useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault()
@@ -135,8 +131,13 @@ export function CommandPalette({
     setQuery('')
   }
 
+  const handleOpenChange = (nextOpen: boolean) => {
+    setSelectedIndex(0)
+    onOpenChange(nextOpen)
+  }
+
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+    <Dialog.Root open={open} onOpenChange={handleOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-[#050129]/65 backdrop-blur-[4px]" />
         <Dialog.Content
@@ -173,7 +174,10 @@ export function CommandPalette({
               type="text"
               placeholder="Jump to sections, Docs, or Open app..."
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onChange={(event) => {
+                setQuery(event.target.value)
+                setSelectedIndex(0)
+              }}
               autoFocus
               className="min-w-0 flex-1 border-0 bg-transparent text-[15px] text-ink outline-none placeholder:text-ink-muted focus-visible:outline-none"
             />

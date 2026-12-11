@@ -1,11 +1,14 @@
 import { decodeAbiParameters, getAddress, isAddressEqual, keccak256, parseAbiParameters, parseAbiItem, slice, type Address, type Hex } from 'viem'
 import { CHAIN, CONTRACTS, LOCAL_FORK } from './contracts'
 import { publicClient } from './client'
+import { getRuntimeEnvironment, type AppEnvironmentMode } from './environment'
 import { immutableOffsets, runtimeHash } from './artifacts/hookRuntime'
 
 export const discoveryStart = LOCAL_FORK ? 54_118_783 : 54_081_085
 const batch = 2000
-const storeKey = `moonglade-history-v2:${CHAIN.id}:${CONTRACTS.router}`
+function getStoreKey(scopeKey: AppEnvironmentMode) {
+  return `moonglade-history-v2:${scopeKey}:${CHAIN.id}:${CONTRACTS.router}`
+}
 const shipped = parseAbiItem('event Shipped(address maker,address app,bytes32 strategyHash,bytes strategy)')
 const docked = parseAbiItem('event Docked(address maker,address app,bytes32 strategyHash)')
 const created = parseAbiItem('event MoongladeNoteCreated(bytes32 indexed _marketId,address indexed _wrapper)')
@@ -53,7 +56,7 @@ interface Index {
   notes: Address[]
 }
 export type DeskHistory = Awaited<ReturnType<typeof scan>>
-let activeScan: Promise<Awaited<ReturnType<typeof scan>>> | undefined
+const activeScans = new Map<AppEnvironmentMode, Promise<DeskHistory>>()
 
 async function readRange(from: number, to: number) {
   const range = {fromBlock: BigInt(from), toBlock: BigInt(to), strict: true} as const
@@ -75,11 +78,14 @@ async function readRange(from: number, to: number) {
   return {events, notes: notes.map(log => log.args._wrapper)}
 }
 
-async function scan() {
+async function scan(scopeKey: AppEnvironmentMode) {
+  const storeKey = getStoreKey(scopeKey)
   const head = await publicClient.getBlock()
   const tip = Number(head.number)
   let index: Index | undefined
-  try { index = JSON.parse(localStorage.getItem(storeKey) || 'null') } catch { /* storage unavailable */ }
+  try {
+    index = typeof window !== 'undefined' ? JSON.parse(window.localStorage.getItem(storeKey) || 'null') : undefined
+  } catch { /* storage unavailable */ }
   if (index && (index.high > tip || (await publicClient.getBlock({blockNumber:BigInt(index.high)})).hash !== index.hash)) index = undefined
   let state: Index = index ?? {low:tip+1, high:tip, hash:head.hash, events:[], notes:[]}
   let warning = ''
@@ -98,13 +104,22 @@ async function scan() {
       if ((await publicClient.getBlock({blockNumber:BigInt(to)})).hash !== end.hash) throw Error('Chain changed during scan')
       state = {low:Math.min(state.low,from), high:Math.max(state.high,to), hash:to>=state.high ? end.hash : state.hash,
         events:[...state.events,...page.events], notes:[...new Set([...state.notes,...page.notes])]}
-      try { localStorage.setItem(storeKey,JSON.stringify(state)) } catch { /* browser storage may be disabled */ }
+      try {
+        if (typeof window !== 'undefined') window.localStorage.setItem(storeKey, JSON.stringify(state))
+      } catch { /* browser storage may be disabled */ }
     }
   } catch { warning = 'RPC history unavailable. Showing verified desks from the last successful scan.' }
   return {...state, tip, warning}
 }
 
 export function scanDeskHistory() {
-  activeScan ??= scan().finally(() => { activeScan = undefined })
+  const scopeKey = getRuntimeEnvironment().scopeKey
+  let activeScan = activeScans.get(scopeKey)
+  if (!activeScan) {
+    activeScan = scan(scopeKey).finally(() => {
+      activeScans.delete(scopeKey)
+    })
+    activeScans.set(scopeKey, activeScan)
+  }
   return activeScan
 }

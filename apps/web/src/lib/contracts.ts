@@ -1,5 +1,6 @@
 import type { Address, Hex } from 'viem'
 import { base } from 'viem/chains'
+import { getActiveExplorerBaseUrl } from './environment'
 
 export const LOCAL_FORK = import.meta.env.DEV && import.meta.env.VITE_LOCAL_FORK === '1'
 export const RPC_URL = LOCAL_FORK ? `http://127.0.0.1:${Number(import.meta.env.VITE_FORK_RPC_PORT || 8545)}` : import.meta.env.VITE_BASE_RPC_URL || 'https://base-rpc.publicnode.com'
@@ -52,9 +53,9 @@ export type TradeMode = 'lend' | 'borrow' | 'sell'
 export type DeskTab = TradeMode | 'redeem'
 
 export function explorerAddressUrl(address: string): string {
-  return `https://basescan.org/address/${address}`
+  return `${getActiveExplorerBaseUrl()}/address/${address}`
 }
 
 export function explorerTxUrl(hash: string): string {
-  return `https://basescan.org/tx/${hash}`
+  return `${getActiveExplorerBaseUrl()}/tx/${hash}`
 }

@@ -1,16 +1,18 @@
 import { useQuery } from '@tanstack/react-query'
-import { useAccount } from 'wagmi'
+import { useActiveWallet } from '../../hooks/useActiveWallet'
 import { routerAbi } from '../../lib/abis'
 import { publicClient } from '../../lib/client'
 import { CHAIN, CONTRACTS, DEFAULT_SLIPPAGE_BPS, type TradeMode } from '../../lib/contracts'
 import { formatTokenAmount, parseAmount } from '../../lib/curve'
 import { executionApr, quoteDeskSwap, type DeskSnapshot } from '../../lib/desks'
 import { buildTakerTraits } from '../../lib/traits'
+import { useEnvironment } from '../../theme/EnvironmentProvider'
 
 export function ComparisonQuote({ desk, mode, amount }: { desk: DeskSnapshot; mode: TradeMode; amount: string }) {
-  const { address } = useAccount()
+  const { address } = useActiveWallet()
+  const { mode: envMode } = useEnvironment()
   const query = useQuery({
-    queryKey: ['comparison', CHAIN.id, desk.hookAddress, desk.strategyHash, desk.blockNumber.toString(), address, mode, amount],
+    queryKey: ['comparison', envMode, CHAIN.id, desk.hookAddress, desk.strategyHash, desk.blockNumber.toString(), address, mode, amount],
     enabled: desk.desk.open && !!amount,
     retry: false,
     queryFn: async () => {
@@ -48,6 +50,6 @@ export function ComparisonQuote({ desk, mode, amount }: { desk: DeskSnapshot; mo
   return <div className="my-3 space-y-1 text-sm">
     <p>{mode === 'borrow' ? 'Notes required' : 'You receive'} · {formatTokenAmount(quoted, token.decimals, 6)} {token.symbol}</p>
     <p>Implied execution APR · {executionApr(desk, quote, mode)}</p>
-    <p className="text-xs text-muted">{readiness}</p>
+    <p className="text-xs text-ink-muted">{readiness}</p>
   </div>
 }

@@ -67,32 +67,33 @@ export function CodeBlock({ code, language }: { code: string; language?: string 
   const { theme } = useTheme()
   const lang = normalizeLang(language)
   const canHighlight = SUPPORTED_LANGS.has(lang)
-  const [html, setHtml] = useState<string | null>(null)
+  const cacheKey = `${lang}:${theme}:${code}`
+  const [highlightState, setHighlightState] = useState<{ key: string; html: string } | null>(null)
   const [copied, setCopied] = useState(false)
 
   useEffect(() => {
-    if (!canHighlight) {
-      setHtml(null)
-      return
-    }
+    if (!canHighlight) return
     let active = true
     getHighlighter()
       .then((highlighter) => {
         if (!active) return
-        setHtml(
-          highlighter.codeToHtml(code, {
+        setHighlightState({
+          key: cacheKey,
+          html: highlighter.codeToHtml(code, {
             lang,
             theme: theme === 'dark' ? 'tokyo-night' : 'github-light',
           }),
-        )
+        })
       })
       .catch(() => {
-        if (active) setHtml(null)
+        if (active) setHighlightState(null)
       })
     return () => {
       active = false
     }
-  }, [code, lang, theme, canHighlight])
+  }, [code, lang, theme, canHighlight, cacheKey])
+
+  const html = canHighlight && highlightState?.key === cacheKey ? highlightState.html : null
 
   const handleCopy = async () => {
     try {

@@ -6,17 +6,19 @@ import { CHAIN, CONTRACTS, LOCAL_FORK, explorerTxUrl } from '../../lib/contracts
 import { shortAddress } from '../../lib/curve'
 import type { DeskSnapshot } from '../../lib/desks'
 import { discoveryStart, type DeskHistory } from '../../lib/discovery'
+import { useEnvironment } from '../../theme/EnvironmentProvider'
 
 const configured = parseAbiItem('event StrategyConfigured(bytes32 indexed strategy)')
 const deactivated = parseAbiItem('event StrategyDeactivated(bytes32 indexed strategy)')
 const repaid = parseAbiItem('event Repay(address indexed caller, bytes32 indexed id, uint256 units, address indexed onBehalf, address payer)')
 
 export function DeskActivity({desk, history}: {desk:DeskSnapshot; history?:DeskHistory}) {
+  const { mode: envMode } = useEnvironment()
   const [before, setBefore] = useState<number>()
   const end = Math.min(before ?? Number(desk.blockNumber), Number(desk.blockNumber))
   const start = Math.max(discoveryStart, end - 1999)
   const events = useQuery({
-    queryKey: ['desk-activity', CHAIN.id, desk.hookAddress, start, end, history?.low, history?.high],
+    queryKey: ['desk-activity', envMode, CHAIN.id, desk.hookAddress, start, end, history?.low, history?.high],
     queryFn: async () => {
       if (end < start) return []
       const range = {fromBlock:BigInt(start),toBlock:BigInt(end),strict:true} as const
@@ -39,14 +41,14 @@ export function DeskActivity({desk, history}: {desk:DeskSnapshot; history?:DeskH
   })
   return <section className="mt-8 border-t border-hairline py-5">
     <h2 className="text-lg">Confirmed desk activity</h2>
-    <p className="text-xs text-muted">Blocks {start.toLocaleString()}–{end.toLocaleString()}</p>
+    <p className="text-xs text-ink-muted">Blocks {start.toLocaleString()}–{end.toLocaleString()}</p>
     {history?.warning && <p role="status">{history.warning}</p>}
-    {events.isPending ? <p>Reading activity…</p> : events.isError ? <button onClick={()=>events.refetch()}>Activity unavailable · Retry</button> :
+    {events.isPending ? <p>Reading activity…</p> : events.isError ? <button type="button" onClick={()=>events.refetch()}>Activity unavailable · Retry</button> :
       events.data.length ? <ul>{events.data.map(e=><li key={e.tx+e.index} className="flex flex-wrap gap-3 py-2 text-sm">
         <span>{e.kind}</span><span>Block {e.block}</span>{e.strategy && <span title={e.strategy}>Strategy {shortAddress(e.strategy)}</span>}
-        {LOCAL_FORK ? <code title={e.tx}>{shortAddress(e.tx)}</code> : <a href={explorerTxUrl(e.tx)} className="text-link">Transaction ↗</a>}
+        {LOCAL_FORK ? <code title={e.tx}>{shortAddress(e.tx)}</code> : <a href={explorerTxUrl(e.tx)} target="_blank" rel="noreferrer" className="text-link">Transaction ↗</a>}
       </li>)}</ul> : <p>No confirmed activity in these blocks.</p>}
-    <div className="mt-3 flex gap-3">{start > discoveryStart && <button className="text-link" onClick={()=>setBefore(start-1)}>Earlier blocks</button>}
-      {before !== undefined && <button className="text-link" onClick={()=>setBefore(undefined)}>Latest</button>}</div>
+    <div className="mt-3 flex gap-3">{start > discoveryStart && <button type="button" className="text-link" onClick={()=>setBefore(start-1)}>Earlier blocks</button>}
+      {before !== undefined && <button type="button" className="text-link" onClick={()=>setBefore(undefined)}>Latest</button>}</div>
   </section>
 }

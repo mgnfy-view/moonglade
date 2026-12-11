@@ -13,6 +13,7 @@
     "build:contracts": "pnpm --filter @moonglade/contracts build",
     "check": "pnpm -r check",
     "test": "pnpm --filter @moonglade/contracts test",
+    "test:web": "pnpm --filter @moonglade/web test",
     "format:contracts": "pnpm --filter @moonglade/contracts format",
     "contracts:deps": "pnpm --filter @moonglade/contracts deps",
     "demo": "pnpm --filter @moonglade/contracts demo",

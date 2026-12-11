@@ -1,18 +1,18 @@
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { zeroAddress, type Hex } from 'viem'
-import { useAccount, useWalletClient } from 'wagmi'
+import { useActiveWallet } from './useActiveWallet'
 import type { ReceiptPayload } from '../components/shared/TxReceiptModal'
 import { erc20Abi, midnightAbi } from '../lib/abis'
 import { CONTRACTS } from '../lib/contracts'
 import { formatTokenAmount, parseAmount } from '../lib/curve'
 import type { NotePositionState } from '../lib/desks'
 import { friendlyError } from '../lib/errors'
+import { queryKeys } from '../lib/queryKeys'
 import { sendContractTx } from '../lib/tx'
 
 export function useBorrowerPosition(state: NotePositionState | undefined) {
-  const { address } = useAccount()
-  const { data: wallet } = useWalletClient()
+  const { address, wallet } = useActiveWallet()
   const queryClient = useQueryClient()
 
   const [busy, setBusy] = useState(false)
@@ -98,8 +98,9 @@ export function useBorrowerPosition(state: NotePositionState | undefined) {
       })
       setStatus('Repayment confirmed.')
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['portfolio-positions'] }),
-        queryClient.invalidateQueries({ queryKey: ['note-redemption'] }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.notes.all() }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.portfolio.all() }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.desks.all() }),
       ])
     } catch (err) {
       setError(friendlyError(err))
@@ -155,8 +156,9 @@ export function useBorrowerPosition(state: NotePositionState | undefined) {
       })
       setStatus('Collateral withdrawal confirmed.')
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['portfolio-positions'] }),
-        queryClient.invalidateQueries({ queryKey: ['note-redemption'] }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.notes.all() }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.portfolio.all() }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.desks.all() }),
       ])
     } catch (err) {
       setError(friendlyError(err))
@@ -173,6 +175,9 @@ export function useBorrowerPosition(state: NotePositionState | undefined) {
     repayDebt,
     withdrawCollateral,
     receiptModal,
-    dismissReceipt: () => setReceiptModal(null),
+    dismissReceipt: () => {
+      setReceiptModal(null)
+      setStatus('')
+    },
   }
 }

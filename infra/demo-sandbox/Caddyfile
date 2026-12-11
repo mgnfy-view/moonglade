@@ -1,0 +1,7 @@
+{$RPC_DOMAIN} {
+    reverse_proxy gateway:8787
+}
+
+{$EXPLORER_DOMAIN} {
+    reverse_proxy otterscan:80
+}
