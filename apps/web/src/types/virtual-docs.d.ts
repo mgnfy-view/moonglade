@@ -8,7 +8,6 @@ declare module 'virtual:moonglade-docs' {
   export interface DocsEntry {
     slug: string
     title: string
-    group: 'Protocol' | 'Verification' | 'Engineering'
     description: string
     kind: 'markdown' | 'pdf'
     repoPath: string

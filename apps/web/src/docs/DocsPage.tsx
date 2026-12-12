@@ -1,11 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
-import { ArrowUpRight, ChevronDown, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
-import { DOCS_ENTRIES, getDocBySlug, type DocsEntry } from 'virtual:moonglade-docs'
+import { ArrowLeft, ArrowRight, ArrowUpRight, ChevronDown, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { DOCS_ENTRIES, getDocBySlug } from 'virtual:moonglade-docs'
 import { MarkdownRenderer } from './MarkdownRenderer'
 import { WhitepaperViewer } from './WhitepaperViewer'
-
-const GROUPS: readonly DocsEntry['group'][] = ['Protocol', 'Verification', 'Engineering']
 
 export default function DocsPage() {
   const { slug } = useParams()
@@ -29,7 +27,7 @@ export default function DocsPage() {
     const timer = window.setTimeout(() => {
       const element = document.getElementById(targetId)
       if (element) {
-        element.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        element.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' })
       }
     }, 60)
     return () => window.clearTimeout(timer)
@@ -59,40 +57,27 @@ export default function DocsPage() {
   }, [activeDoc.slug, activeDoc.headings, hasToc])
 
   const renderTree = () => (
-    <>
-      {GROUPS.map((group) => {
-        const items = DOCS_ENTRIES.filter((entry) => entry.group === group)
-        if (items.length === 0) return null
+    <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
+      {DOCS_ENTRIES.map((entry) => {
+        const isActive = entry.slug === activeDoc.slug
         return (
-          <div key={group} className="mb-5">
-            <div className="mb-2 text-[11px] font-medium uppercase tracking-[0.06em] text-ink-muted">
-              {group}
-            </div>
-            <ul className="m-0 flex list-none flex-col gap-0.5 p-0">
-              {items.map((entry) => {
-                const isActive = entry.slug === activeDoc.slug
-                return (
-                  <li key={entry.slug}>
-                    <Link
-                      to={`/docs/${entry.slug}`}
-                      aria-current={isActive ? 'page' : undefined}
-                      onClick={() => setMobileOpen(false)}
-                      className={`flex min-h-[38px] items-center border-l-2 px-2.5 py-1.5 text-[13px] transition-colors ${
-                        isActive
-                          ? 'border-accent bg-surface font-medium text-ink'
-                          : 'border-transparent text-ink-secondary hover:bg-surface hover:text-ink'
-                      }`}
-                    >
-                      {entry.title}
-                    </Link>
-                  </li>
-                )
-              })}
-            </ul>
-          </div>
+          <li key={entry.slug}>
+            <Link
+              to={`/docs/${entry.slug}`}
+              aria-current={isActive ? 'page' : undefined}
+              onClick={() => setMobileOpen(false)}
+              className={`flex min-h-[38px] items-center border-l-2 px-2.5 py-1.5 text-[13px] transition-colors ${
+                isActive
+                  ? 'border-accent bg-surface font-medium text-ink'
+                  : 'border-transparent text-ink-secondary hover:bg-surface hover:text-ink'
+              }`}
+            >
+              {entry.title}
+            </Link>
+          </li>
         )
       })}
-    </>
+    </ul>
   )
 
   const gridColsClass = sidebarCollapsed
@@ -139,9 +124,7 @@ export default function DocsPage() {
           onClick={() => setMobileOpen((prev) => !prev)}
           className="flex min-h-[46px] w-full items-center justify-between border border-hairline bg-surface px-3.5 py-2.5 text-sm font-medium text-ink"
         >
-          <span>
-            {activeDoc.group} / {activeDoc.title}
-          </span>
+          <span>{activeDoc.title}</span>
           <ChevronDown size={16} aria-hidden="true" />
         </button>
         {mobileOpen && (
@@ -151,43 +134,29 @@ export default function DocsPage() {
 
       <article
         className={`min-w-0 w-full justify-self-center ${
-          activeDoc.kind === 'pdf' ? '' : 'max-w-[78ch]'
+          activeDoc.kind === 'pdf' ? '' : 'max-w-[68ch]'
         }`}
       >
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-hairline pb-4">
-          <div className="flex items-center gap-2.5 text-xs text-ink-muted">
-            <span className="border border-hairline bg-surface px-2 py-0.5 font-medium text-accent">
-              {activeDoc.group}
-            </span>
-            <span className="tabular-nums">{activeDoc.repoPath}</span>
-          </div>
-          <a
-            href={activeDoc.githubUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-1.5 text-xs text-ink-secondary hover:text-accent"
-          >
-            <span>Source on GitHub</span>
-            <ArrowUpRight size={13} aria-hidden="true" />
-          </a>
-        </div>
-
         {activeDoc.kind === 'pdf' && activeDoc.pdfUrl ? (
           <WhitepaperViewer pdfUrl={activeDoc.pdfUrl} />
         ) : (
           <MarkdownRenderer content={activeDoc.content} />
         )}
 
+        <a href={activeDoc.githubUrl} target="_blank" rel="noreferrer" className="mt-6 inline-flex items-center gap-2 text-sm md:hidden">
+          Source on GitHub <ArrowUpRight size={14} aria-hidden="true" />
+        </a>
         <nav
           aria-label="Document pagination"
-          className="mt-14 grid grid-cols-1 gap-4 border-t border-hairline pt-6 sm:grid-cols-2"
+          className="mt-14 grid grid-cols-1 gap-4 pt-6 sm:grid-cols-2"
         >
           {prevDoc ? (
             <Link
               to={`/docs/${prevDoc.slug}`}
               className="flex flex-col gap-1.5 border border-hairline bg-surface p-4 transition-colors hover:border-accent"
             >
-              <span className="text-[11px] uppercase tracking-[0.06em] text-ink-muted">
+              <span className="flex items-center gap-1.5 text-[11px] uppercase tracking-[0.06em] text-ink-muted">
+                <ArrowLeft size={14} aria-hidden="true" />
                 Previous
               </span>
               <span className="text-sm font-medium text-ink">{prevDoc.title}</span>
@@ -200,7 +169,10 @@ export default function DocsPage() {
               to={`/docs/${nextDoc.slug}`}
               className="flex flex-col items-end gap-1.5 border border-hairline bg-surface p-4 text-right transition-colors hover:border-accent"
             >
-              <span className="text-[11px] uppercase tracking-[0.06em] text-ink-muted">Next</span>
+              <span className="flex items-center gap-1.5 text-[11px] uppercase tracking-[0.06em] text-ink-muted">
+                Next
+                <ArrowRight size={14} aria-hidden="true" />
+              </span>
               <span className="text-sm font-medium text-ink">{nextDoc.title}</span>
             </Link>
           ) : (

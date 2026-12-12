@@ -82,7 +82,7 @@ export function CommandPalette({
       list.push({
         id: `doc-${doc.slug}`,
         title: doc.title,
-        subtitle: `${doc.group} · ${doc.repoPath}`,
+        subtitle: doc.description,
         kind: 'Doc',
         action: () => navigate(`/docs/${doc.slug}`),
       })

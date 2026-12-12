@@ -11,7 +11,6 @@ export interface DocHeading {
 export interface DocsEntryConfig {
   slug: string
   title: string
-  group: 'Protocol' | 'Verification' | 'Engineering'
   description: string
   kind: 'markdown' | 'pdf'
   repoPath: string
@@ -31,59 +30,32 @@ const RESOLVED_VIRTUAL_ID = `\0${VIRTUAL_ID}`
 const DOC_SOURCES: readonly DocsEntryConfig[] = [
   {
     slug: 'overview',
-    title: 'Overview & Architecture',
-    group: 'Protocol',
-    description:
-      'How Moonglade adds an AMM half to Morpho Midnight, live Base transactions, demo commands, and contract map.',
+    title: 'Start here',
+    description: 'Use the demo, compare quotes and understand repayment and risk.',
     kind: 'markdown',
-    repoPath: 'README.md',
+    repoPath: 'docs/GettingStarted.md',
+  },
+  {
+    slug: 'architecture',
+    title: 'Architecture & deployments',
+    description: 'How trades settle, what risks to consider and where to verify contracts on Base.',
+    kind: 'markdown',
+    repoPath: 'docs/Architecture.md',
   },
   {
     slug: 'whitepaper',
     title: 'Whitepaper (PDF)',
-    group: 'Protocol',
     description:
       'Complete Moonglade mechanism design, YieldSpace pricing, tick snapping, and economic model.',
     kind: 'pdf',
     repoPath: 'docs/Moonglade-Whitepaper.pdf',
     pdfUrl: '/Moonglade-Whitepaper.pdf',
   },
-  {
-    slug: 'mainnet-proof',
-    title: 'Base Mainnet Proof',
-    group: 'Verification',
-    description:
-      'Confirmed Base mainnet receipts, block numbers, amounts, and 90-digit YieldSpace math verification.',
-    kind: 'markdown',
-    repoPath: 'packages/contracts/demo/mainnet-output.md',
-  },
-  {
-    slug: 'web-setup',
-    title: 'Web App Setup',
-    group: 'Engineering',
-    description:
-      'Workspace commands, environment variables, and Vercel preview configuration.',
-    kind: 'markdown',
-    repoPath: 'apps/web/README.md',
-  },
-  {
-    slug: 'contracts',
-    title: 'Contracts Workspace',
-    group: 'Engineering',
-    description:
-      'Foundry and Soldeer toolchain, unit tests, and Base fork demo scripts.',
-    kind: 'markdown',
-    repoPath: 'packages/contracts/README.md',
-  },
 ]
 
-const REPO_PATH_TO_DOC_SLUG = new Map<string, string>([
-  ['README.md', 'overview'],
-  ['docs/Moonglade-Whitepaper.pdf', 'whitepaper'],
-  ['packages/contracts/demo/mainnet-output.md', 'mainnet-proof'],
-  ['apps/web/README.md', 'web-setup'],
-  ['packages/contracts/README.md', 'contracts'],
-])
+const REPO_PATH_TO_DOC_SLUG = new Map(
+  DOC_SOURCES.map(({ repoPath, slug }) => [repoPath, slug] as const),
+)
 
 function githubSlug(text: string, counts: Map<string, number>): string {
   const cleaned = text
@@ -138,12 +110,7 @@ function extractHeadings(markdown: string): DocHeading[] {
 
 function rewriteMarkdownLinks(markdown: string, sourceRepoPath: string): string {
   const sourceDir = path.posix.dirname(sourceRepoPath)
-  const stripped = markdown.replace(
-    /^!\[Moonglade:[^\]]*\]\(docs\/assets\/hero\.png\)\r?\n+/,
-    '',
-  )
-
-  return stripped.replace(
+  return markdown.replace(
     /(\[[^\]]+\]\()([^)\s]+)(\))/g,
     (_full, prefix: string, rawHref: string, suffix: string) => {
       if (

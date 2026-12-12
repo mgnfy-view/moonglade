@@ -38,7 +38,7 @@ export const MarkdownRenderer = memo(function MarkdownRenderer({
             const isInternal = href.startsWith('/') || href.startsWith('#')
             if (isInternal) {
               return (
-                <Link className={styles.inlineLink} to={href}>
+                <Link className={styles.inlineLink} reloadDocument={href.includes('?env=')} to={href}>
                   {children}
                 </Link>
               )
