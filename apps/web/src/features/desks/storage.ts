@@ -59,7 +59,8 @@ function deskSeeds(): Address[] {
     const manifest = getDemoManifest()
     return manifest?.deskA?.hook ? [manifest.deskA.hook] : []
   }
-  return [getActiveDefaultDeskHook()]
+  const hook = getActiveDefaultDeskHook()
+  return hook ? [hook] : []
 }
 
 function noteSeeds(): Address[] {

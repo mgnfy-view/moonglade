@@ -1,5 +1,6 @@
 import { isAddressEqual, type Abi, type Address, type Hex, type WalletClient } from 'viem'
 import { publicClient } from './client'
+import { assertWalletEnvironment } from './environment'
 import { CHAIN } from './contracts'
 
 export interface TxStepItem {
@@ -19,11 +20,13 @@ export interface ContractWriteSpec {
 }
 
 export async function assertConnectedWallet(wallet: WalletClient, expectedAccount: Address) {
+  assertWalletEnvironment(wallet)
   const [connectedChain, rpcChain, accounts] = await Promise.all([
     wallet.getChainId(),
     publicClient.getChainId(),
     wallet.getAddresses(),
   ])
+  assertWalletEnvironment(wallet)
   const resolvedAddress = wallet.account?.address ?? accounts[0]
   if (
     connectedChain !== CHAIN.id ||

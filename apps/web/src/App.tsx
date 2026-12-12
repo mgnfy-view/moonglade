@@ -20,7 +20,11 @@ const DocsPage = lazy(() => import('./docs/DocsPage'))
 function SwapRedirect() {
   const [params] = useSearchParams()
   const qs = params.toString()
-  return <Navigate to={`/desks/${getActiveDefaultDeskHook()}${qs ? `?${qs}` : ''}`} replace />
+  const { isDemo, manifestLoading } = useEnvironment()
+  const desk = getActiveDefaultDeskHook()
+  if (isDemo && manifestLoading) return <RouteFallback />
+  if (!desk) return <Navigate to="/markets" replace />
+  return <Navigate to={`/desks/${desk}${qs ? `?${qs}` : ''}`} replace />
 }
 
 function RouteFallback() {

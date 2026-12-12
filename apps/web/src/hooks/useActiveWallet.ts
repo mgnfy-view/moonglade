@@ -9,17 +9,15 @@ export function useActiveWallet() {
   const { data: wagmiWallet } = useWalletClient()
   const { switchChainAsync: wagmiSwitchChainAsync } = useSwitchChain()
 
-  const usingDemoWallet = mode === 'demo' && Boolean(demoAccountAddress && demoWalletClient)
-
   const demoSwitchChainAsync = useCallback(async () => ({ id: CHAIN.id }), [])
 
-  if (usingDemoWallet) {
+  if (mode === 'demo') {
     return {
       address: demoAccountAddress,
       chainId: CHAIN.id,
-      isConnected: true,
+      isConnected: Boolean(demoAccountAddress && demoWalletClient),
       wallet: demoWalletClient,
-      isDemoWallet: true,
+      isDemoWallet: Boolean(demoWalletClient),
       switchChainAsync: demoSwitchChainAsync,
     }
   }

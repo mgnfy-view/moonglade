@@ -87,12 +87,22 @@ export function getDemoExplorerBaseUrl(): string {
   )
 }
 
+function setStoredMode(mode: AppEnvironmentMode) {
+  if (typeof window !== 'undefined') {
+    try {
+      window.sessionStorage.setItem(ENV_SESSION_KEY, mode)
+    } catch {
+      // Ignore sessionStorage errors.
+    }
+  }
+}
+
 function resolveInitialMode(): AppEnvironmentMode {
   if (typeof window === 'undefined') return 'mainnet'
   try {
     const param = new URLSearchParams(window.location.search).get('env')
     if (param === 'demo' || param === 'mainnet') {
-      window.sessionStorage.setItem(ENV_SESSION_KEY, param)
+      setStoredMode(param)
       return param
     }
     const stored = window.sessionStorage.getItem(ENV_SESSION_KEY)
@@ -132,13 +142,7 @@ export function getRuntimeEnvironment(): RuntimeEnvironmentConfig {
 
 export function setRuntimeEnvironment(mode: AppEnvironmentMode): RuntimeEnvironmentConfig {
   currentMode = mode
-  if (typeof window !== 'undefined') {
-    try {
-      window.sessionStorage.setItem(ENV_SESSION_KEY, mode)
-    } catch {
-      // Ignore sessionStorage errors.
-    }
-  }
+  setStoredMode(mode)
   return getRuntimeEnvironment()
 }
 
@@ -154,9 +158,9 @@ export function getActiveExplorerBaseUrl(): string {
   return getRuntimeEnvironment().explorerUrl
 }
 
-export function getActiveDefaultDeskHook(): Address {
-  if (currentMode === 'demo' && currentManifest?.deskA?.hook) {
-    return currentManifest.deskA.hook
+export function getActiveDefaultDeskHook(): Address | undefined {
+  if (currentMode === 'demo') {
+    return currentManifest?.deskA?.hook
   }
   return DEFAULT_MAINNET_DESK_HOOK
 }
@@ -238,6 +242,14 @@ export async function requestDemoFunds(address: Address): Promise<FundSandboxRes
   return payload
 }
 
+const sandboxWallets = new WeakSet<WalletClient>()
+
+export function assertWalletEnvironment(wallet: WalletClient) {
+  if (sandboxWallets.has(wallet) !== (currentMode === 'demo')) {
+    throw new Error('The wallet belongs to another environment. Reconnect in the selected mode.')
+  }
+}
+
 export function createDemoWalletClient(privateKey: Hex): {
   address: Address
   wallet: WalletClient
@@ -265,5 +277,6 @@ export function createDemoWalletClient(privateKey: Hex): {
     chain: base,
     transport,
   })
+  sandboxWallets.add(wallet)
   return { address: account.address, wallet }
 }

@@ -6,11 +6,13 @@ import { MotionConfig } from 'motion/react'
 import { WagmiProvider, createConfig, http } from 'wagmi'
 import { mock } from 'wagmi/connectors'
 import { CHAIN, LOCAL_FORK, RPC_URL } from './lib/contracts'
+import { getRuntimeEnvironment } from './lib/environment'
 import { EnvironmentProvider } from './theme/EnvironmentProvider'
 import { ThemeProvider, useTheme } from './theme/ThemeProvider'
 
+const sandboxMode = getRuntimeEnvironment().mode === 'demo'
 const projectId = import.meta.env.VITE_WALLETCONNECT_PROJECT_ID?.trim() || ''
-const connectors = connectorsForWallets(
+const connectors = sandboxMode ? [] : connectorsForWallets(
   [
     {
       groupName: 'Wallets',
@@ -25,7 +27,7 @@ const connectors = connectorsForWallets(
 export const walletConfig = createConfig({
   chains: [CHAIN],
   connectors: LOCAL_FORK ? [mock({accounts:['0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266']}), ...connectors] : connectors,
-  multiInjectedProviderDiscovery: true,
+  multiInjectedProviderDiscovery: !sandboxMode,
   transports: {
     [CHAIN.id]: http(RPC_URL),
   },
@@ -69,7 +71,7 @@ export function Providers({ children }: { children: ReactNode }) {
   return (
     <ThemeProvider>
       <MotionConfig reducedMotion="user">
-        <WagmiProvider config={walletConfig}>
+        <WagmiProvider config={walletConfig} reconnectOnMount={!sandboxMode}>
           <QueryClientProvider client={queryClient}>
             <EnvironmentProvider>
               <RainbowBridge>{children}</RainbowBridge>

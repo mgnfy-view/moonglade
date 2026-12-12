@@ -20,7 +20,6 @@ import {
   getRuntimeEnvironment,
   requestDemoFunds,
   setDemoManifest,
-  setRuntimeEnvironment,
   type AppEnvironmentMode,
   type DemoManifest,
   type FundSandboxResponse,
@@ -50,6 +49,7 @@ function saveDemoKey(pk: Hex | null): void {
       window.sessionStorage.setItem(DEMO_PK_SESSION_KEY, pk)
       window.sessionStorage.setItem(DEMO_WALLET_ACTIVE_KEY, 'true')
     } else {
+      window.sessionStorage.removeItem(DEMO_PK_SESSION_KEY)
       window.sessionStorage.setItem(DEMO_WALLET_ACTIVE_KEY, 'false')
     }
   } catch {
@@ -71,7 +71,6 @@ export interface EnvironmentContextValue {
   fundError: string | null
   fundResult: FundSandboxResponse | null
   cooldownSeconds: number
-  switchMode: (nextMode: AppEnvironmentMode) => void
   enableDemoWallet: (autoFund?: boolean) => Promise<void>
   disableDemoWallet: () => void
   resetDemoWallet: () => Promise<void>
@@ -84,7 +83,7 @@ const EnvironmentContext = createContext<EnvironmentContextValue | null>(null)
 export function EnvironmentProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
 
-  const [mode, setMode] = useState<AppEnvironmentMode>(() => getRuntimeEnvironment().mode)
+  const [mode] = useState<AppEnvironmentMode>(() => getRuntimeEnvironment().mode)
   const [manifest, setManifestState] = useState<DemoManifest | null>(() => getDemoManifest())
   const [manifestLoading, setManifestLoading] = useState<boolean>(
     () => getRuntimeEnvironment().mode === 'demo' && getDemoManifest() === null,
@@ -136,7 +135,7 @@ export function EnvironmentProvider({ children }: { children: ReactNode }) {
     async (targetAddress?: Address): Promise<FundSandboxResponse | null> => {
       const recipient = targetAddress ?? demoWalletPair?.address
       if (!recipient) {
-        setFundError('Activate the demo wallet or connect an EVM wallet first.')
+        setFundError('Activate the demo wallet first.')
         return null
       }
       setFunding(true)
@@ -158,23 +157,6 @@ export function EnvironmentProvider({ children }: { children: ReactNode }) {
       }
     },
     [demoWalletPair?.address, queryClient],
-  )
-
-  const switchMode = useCallback(
-    (nextMode: AppEnvironmentMode) => {
-      if (nextMode === mode) return
-      setRuntimeEnvironment(nextMode)
-      setMode(nextMode)
-      setFundError(null)
-      setFundResult(null)
-      if (nextMode === 'demo') {
-        setManifestLoading(true)
-        setManifestError(null)
-        setManifestEpoch((n) => n + 1)
-      }
-      queryClient.clear()
-    },
-    [mode, queryClient],
   )
 
   const enableDemoWallet = useCallback(
@@ -240,7 +222,6 @@ export function EnvironmentProvider({ children }: { children: ReactNode }) {
       fundError,
       fundResult,
       cooldownSeconds,
-      switchMode,
       enableDemoWallet,
       disableDemoWallet,
       resetDemoWallet,
@@ -259,7 +240,6 @@ export function EnvironmentProvider({ children }: { children: ReactNode }) {
       fundError,
       fundResult,
       cooldownSeconds,
-      switchMode,
       enableDemoWallet,
       disableDemoWallet,
       resetDemoWallet,

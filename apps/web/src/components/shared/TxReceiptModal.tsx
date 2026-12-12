@@ -1,5 +1,6 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import { ArrowUpRight, CheckCircle2, X } from 'lucide-react'
+import { getRuntimeEnvironment } from '../../lib/environment'
 import { LOCAL_FORK, explorerTxUrl } from '../../lib/contracts'
 
 export interface ReceiptSummaryRow {
@@ -46,7 +47,7 @@ export function TxReceiptModal({
             {receipt?.title ?? 'Transaction confirmed'}
           </Dialog.Title>
           <p id="receipt-modal-desc" className="mt-1 text-sm text-ink-secondary">
-            {receipt?.subtitle ?? 'Confirmed on Base.'}
+            {getRuntimeEnvironment().label} · {receipt?.subtitle ?? 'Transaction confirmed.'}
           </p>
 
           {receipt?.rows && receipt.rows.length > 0 && (

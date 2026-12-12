@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { Address, Hex } from 'viem'
+import { generatePrivateKey } from 'viem/accounts'
+import type { Address, Hex, WalletClient } from 'viem'
 import { CONTRACTS, DEFAULT_DESK_HOOK, explorerAddressUrl, explorerTxUrl } from '../contracts'
 import {
+  createDemoWalletClient,
   getActiveDefaultDeskHook,
   getActiveKnownMarkets,
   getDemoManifest,
@@ -10,6 +12,7 @@ import {
   setRuntimeEnvironment,
   type DemoManifest,
 } from '../environment'
+import { assertConnectedWallet } from '../tx'
 import { queryKeys } from '../queryKeys'
 import {
   getKnownDeskAddresses,
@@ -87,6 +90,14 @@ describe('runtime environment switcher & demo sandbox isolation', () => {
         writable: true,
       })
     }
+  })
+
+  it('rejects cross-environment signers before contacting a wallet or RPC', async () => {
+    const { wallet, address } = createDemoWalletClient(generatePrivateKey())
+    await expect(assertConnectedWallet(wallet, address)).rejects.toThrow('another environment')
+    setRuntimeEnvironment('demo')
+    expect(getActiveDefaultDeskHook()).toBeUndefined()
+    await expect(assertConnectedWallet({} as WalletClient, address)).rejects.toThrow('another environment')
   })
 
   it('defaults to Base Mainnet endpoints, Basescan explorer URLs, and mainnet query keys', () => {

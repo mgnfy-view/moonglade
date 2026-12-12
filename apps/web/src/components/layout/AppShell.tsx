@@ -4,14 +4,15 @@ import { createPortal } from 'react-dom'
 import * as Dialog from '@radix-ui/react-dialog'
 import { ArrowRight, ArrowUp, ArrowUpRight, Menu, Search, X } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { APP_NAV_ITEMS } from '../../content/landing'
 import { LANDING_SECTIONS, useLandingScroll } from '../../hooks/useSectionScroll'
 import { explorerAddressUrl } from '../../lib/contracts'
-import { getActiveDefaultDeskHook } from '../../lib/environment'
+import { getActiveDefaultDeskHook, getActiveExplorerBaseUrl } from '../../lib/environment'
 import { useEnvironment } from '../../theme/EnvironmentProvider'
 import { BrandWordmark } from '../shared/BrandWordmark'
 import { CommandPalette } from '../shared/CommandPalette'
+import { ConfirmActionDialog } from '../ui/ConfirmActionDialog'
 import { DemoControlBar } from '../shared/DemoControlBar'
 import { ThemeToggle } from '../shared/ThemeToggle'
 import { WalletSlot } from '../shared/WalletSlot'
@@ -29,24 +30,29 @@ function routeLabel(pathname: string): string {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { pathname } = useLocation()
-  const navigate = useNavigate()
-  const { mode, isDemo, switchMode } = useEnvironment()
+  const { mode, isDemo } = useEnvironment()
 
-  function handleSwitchMode(nextMode: 'mainnet' | 'demo') {
-    if (nextMode === mode) return
-    switchMode(nextMode)
-    if (pathname.startsWith('/desks/')) {
-      navigate('/markets', { replace: true })
-    } else if (pathname.startsWith('/maker/desks/')) {
-      navigate('/maker', { replace: true })
-    }
+  const [destination, setDestination] = useState<'mainnet' | 'demo' | null>(null)
+  function handleSwitchMode(next: 'mainnet' | 'demo') {
+    if (next === mode) return
+    setMobileOpen(false)
+    setDestination(next)
+  }
+
+  function enterEnvironment() {
+    if (!destination) return
+    // A fresh document isolates in-flight reads, forms, wallets and transaction state.
+    const path = pathname.startsWith('/maker/') ? '/maker'
+      : pathname.startsWith('/desks/') || pathname === '/swap' ? '/markets' : pathname
+    window.location.replace(path + '?env=' + destination)
   }
   const { activeSection, scrollProgress, scrollToSection } = useLandingScroll()
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
 
-  const deskExplorer = explorerAddressUrl(getActiveDefaultDeskHook())
+  const desk = getActiveDefaultDeskHook()
+  const deskExplorer = desk ? explorerAddressUrl(desk) : getActiveExplorerBaseUrl()
 
   const isLanding = pathname === '/'
   const isDocs = pathname.startsWith('/docs')
@@ -159,7 +165,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
             <ThemeToggle compact />
 
-            {isAppRoute && (
+            {isAppRoute && !LOCAL_FORK && (
               <div
                 role="group"
                 aria-label="Network environment"
@@ -167,6 +173,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               >
                 <button
                   type="button"
+                  aria-pressed={mode === 'mainnet'}
                   onClick={() => handleSwitchMode('mainnet')}
                   className={`rounded-[2px] px-2.5 py-1 text-[11px] font-medium transition-colors ${
                     mode === 'mainnet'
@@ -174,10 +181,11 @@ export function AppShell({ children }: { children: ReactNode }) {
                       : 'text-ink-secondary hover:text-ink'
                   }`}
                 >
-                  Base
+                  Base Mainnet
                 </button>
                 <button
                   type="button"
+                  aria-pressed={mode === 'demo'}
                   onClick={() => handleSwitchMode('demo')}
                   className={`rounded-[2px] px-2.5 py-1 text-[11px] font-medium transition-colors ${
                     mode === 'demo'
@@ -287,7 +295,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   </nav>
 
                   <div className="mt-auto space-y-3">
-                    {isAppRoute && (
+                    {isAppRoute && !LOCAL_FORK && (
                       <div
                         role="group"
                         aria-label="Mobile network environment"
@@ -295,7 +303,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                       >
                         <button
                           type="button"
-                          onClick={() => handleSwitchMode('mainnet')}
+                          aria-pressed={mode === 'mainnet'}
+                  onClick={() => handleSwitchMode('mainnet')}
                           className={`rounded-[2px] py-2 text-xs font-medium transition-colors ${
                             mode === 'mainnet'
                               ? 'bg-ink text-canvas'
@@ -306,7 +315,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                         </button>
                         <button
                           type="button"
-                          onClick={() => handleSwitchMode('demo')}
+                          aria-pressed={mode === 'demo'}
+                  onClick={() => handleSwitchMode('demo')}
                           className={`rounded-[2px] py-2 text-xs font-medium transition-colors ${
                             mode === 'demo'
                               ? 'bg-accent text-accent-on'
@@ -336,7 +346,22 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </div>
       </header>
-      {isAppRoute && <DemoControlBar />}
+      {isAppRoute && (isDemo
+        ? <DemoControlBar onExit={() => handleSwitchMode('mainnet')} />
+        : <div className="border-b border-hairline bg-surface px-[var(--page-gutter)] py-2 text-xs font-medium">
+            {LOCAL_FORK ? 'Local development fork · Test funds' : 'Base Mainnet · Real funds'}
+          </div>)}
+      <ConfirmActionDialog
+        open={destination !== null}
+        onOpenChange={(open) => { if (!open) setDestination(null) }}
+        title={destination === 'demo' ? 'Enter Demo Sandbox?' : 'Switch to Base Mainnet?'}
+        description={destination === 'demo'
+          ? 'Use a separate demo wallet and test funds on the hosted Base fork.'
+          : 'Your connected wallet will sign transactions on Base Mainnet using real funds.'}
+        confirmLabel={destination === 'demo' ? 'Enter Demo Sandbox' : 'Enter Base Mainnet'}
+        tone={destination === 'mainnet' ? 'warning' : 'default'}
+        onConfirm={enterEnvironment}
+      />
 
       {typeof document !== 'undefined' &&
         createPortal(

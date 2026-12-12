@@ -405,6 +405,7 @@ export function useMakerWizard(initialDraftId?: string) {
 
       setStatus('Confirm MoongladeDeskHook deployment in wallet…')
 
+      await assertConnectedWallet(wallet, address)
       const hash = await wallet.deployContract({
         abi: MOONGLADE_DESK_HOOK_ARTIFACT.constructorAbi,
         bytecode: MOONGLADE_DESK_HOOK_ARTIFACT.bytecode,
