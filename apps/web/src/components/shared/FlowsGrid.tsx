@@ -9,9 +9,9 @@ export function FlowsGrid() {
       id="flows"
       data-landing-section="flows"
       aria-labelledby="flows-heading"
-      className="flex flex-col px-[var(--page-gutter)] py-20"
+      className="flex flex-col py-20"
     >
-      <div className="mx-auto w-full max-w-[var(--container-max)]">
+      <div className="page-frame">
         <h2
           id="flows-heading"
           className="mb-12 text-[clamp(30px,3.4vw,48px)] font-medium leading-[1.1] text-ink"

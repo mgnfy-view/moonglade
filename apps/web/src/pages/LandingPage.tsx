@@ -14,7 +14,7 @@ export default function LandingPage() {
         id="overview"
         data-landing-section="overview"
         aria-labelledby="hero-heading"
-        className="mx-auto flex max-w-[var(--container-max)] flex-col justify-between px-[var(--page-gutter)] pt-8 md:pt-12"
+        className="page-frame flex flex-col justify-between pt-8 md:pt-12"
       >
         <div className="grid grid-cols-1 items-center gap-6 pb-8 sm:py-10 md:grid-cols-12 md:gap-12">
           <div className="min-w-0 md:col-span-7">

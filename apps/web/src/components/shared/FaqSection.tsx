@@ -12,9 +12,9 @@ export function FaqSection() {
       id="faq"
       data-landing-section="faq"
       aria-labelledby="faq-heading"
-      className="flex min-h-[85svh] flex-col justify-center border-t border-hairline px-[var(--page-gutter)] py-20 md:min-h-[100svh]"
+      className="flex min-h-[85svh] flex-col justify-center border-t border-hairline py-20 md:min-h-[100svh]"
     >
-      <div className="mx-auto w-full max-w-[920px]">
+      <div className="page-frame">
         <h2
           id="faq-heading"
           className="mb-10 text-[clamp(28px,3.4vw,46px)] font-medium leading-[1.12] text-ink"
@@ -55,7 +55,7 @@ export function FaqSection() {
                       transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
                       className="overflow-hidden"
                     >
-                      <p className="pb-5 pr-8 text-sm leading-[1.7] text-ink-secondary">
+                      <p className="max-w-[75ch] pb-5 pr-8 text-sm leading-[1.7] text-ink-secondary">
                         {item.answer}
                       </p>
                     </motion.div>

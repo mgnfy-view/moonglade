@@ -8,9 +8,9 @@ export function MakerBand() {
       id="makers"
       data-landing-section="makers"
       aria-labelledby="makers-heading"
-      className="flex flex-col border-t border-maker-border bg-maker-band px-[var(--page-gutter)] py-20 text-maker-ink"
+      className="flex flex-col border-t border-maker-border bg-maker-band py-20 text-maker-ink"
     >
-      <div className="mx-auto w-full max-w-[var(--container-max)]">
+      <div className="page-frame">
         <div className="mb-12 grid grid-cols-1 items-end gap-8 md:grid-cols-2">
           <h2
             id="makers-heading"

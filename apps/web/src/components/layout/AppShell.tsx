@@ -78,7 +78,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-svh flex-col bg-canvas text-ink">
       <header className="border-b border-hairline bg-canvas">
-        <div className="mx-auto flex h-[68px] max-w-[var(--container-max)] items-center justify-between gap-4 px-[var(--page-gutter)] md:h-[76px]">
+        <div className="page-frame flex h-[68px] items-center justify-between gap-4 md:h-[76px]">
           <BrandWordmark />
 
           <nav className="hidden items-center gap-7 md:flex" aria-label="Primary navigation">
@@ -442,7 +442,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </div>
 
       <footer className="border-t border-hairline bg-canvas">
-        <div className="mx-auto flex max-w-[var(--container-max)] flex-wrap items-center justify-between gap-4 px-[var(--page-gutter)] py-6 text-xs text-ink-muted">
+        <div className="page-frame flex flex-wrap items-center justify-between gap-4 py-6 text-xs text-ink-muted">
           <span>© {new Date().getFullYear()} Moonglade · ETHGlobal Mumbai 2026</span>
           <nav className="flex flex-wrap items-center gap-5" aria-label="Footer links">
             <Link to="/docs/overview" className="hover:text-ink">

@@ -61,6 +61,15 @@
   }
 }
 
+@layer components {
+  .page-frame {
+    width: 100%;
+    max-width: var(--container-max);
+    margin-inline: auto;
+    padding-inline: var(--page-gutter);
+  }
+}
+
 /* Landing-page water-drop theme transition (View Transitions API + SVG displacement) */
 html.theme-rippling,
 html.theme-rippling * {
