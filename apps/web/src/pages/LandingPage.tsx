@@ -1,10 +1,10 @@
-import { Link } from 'react-router-dom'
 import { ArrowRight } from 'lucide-react'
 import { BuiltOnStrip } from '../components/shared/BuiltOnStrip'
 import { FaqSection } from '../components/shared/FaqSection'
 import { FlowsGrid } from '../components/shared/FlowsGrid'
 import { KineticMoonHorizon } from '../components/shared/KineticMoonHorizon'
 import { MakerBand } from '../components/shared/MakerBand'
+import { MainnetProof } from '../components/shared/MainnetProof'
 import { HERO_COPY } from '../content/landing'
 
 export default function LandingPage() {
@@ -14,16 +14,16 @@ export default function LandingPage() {
         id="overview"
         data-landing-section="overview"
         aria-labelledby="hero-heading"
-        className="mx-auto flex min-h-[calc(100svh-76px)] max-w-[var(--container-max)] flex-col justify-between px-[var(--page-gutter)] pt-8 md:pt-12"
+        className="mx-auto flex max-w-[var(--container-max)] flex-col justify-between px-[var(--page-gutter)] pt-8 md:pt-12"
       >
-        <div className="my-auto grid grid-cols-1 items-center gap-10 py-6 md:grid-cols-12 md:gap-12">
+        <div className="grid grid-cols-1 items-center gap-6 pb-8 sm:py-10 md:grid-cols-12 md:gap-12">
           <div className="min-w-0 md:col-span-7">
             <h1
               id="hero-heading"
-              className="mb-6 text-[clamp(46px,6.2vw,88px)] font-medium leading-[0.98] tracking-[-0.02em] text-ink"
+              className="mb-6 text-[clamp(42px,5.6vw,84px)] font-medium leading-[0.98] tracking-[-0.02em] text-ink"
             >
               {HERO_COPY.headlinePrimary}
-              <span className="mt-2 block text-[0.68em] text-ink-secondary">
+              <span className="block text-accent">
                 {HERO_COPY.headlineSecondary}
               </span>
             </h1>
@@ -31,18 +31,18 @@ export default function LandingPage() {
               {HERO_COPY.description}
             </p>
             <div className="flex flex-wrap gap-3">
-              <Link className="swiss-btn-primary min-w-[168px]" to={HERO_COPY.primaryTo}>
+              <a className="swiss-btn-primary min-w-[168px]" href={HERO_COPY.primaryTo}>
                 <span>{HERO_COPY.primaryCta}</span>
                 <ArrowRight size={16} aria-hidden="true" />
-              </Link>
-              <Link className="swiss-btn-secondary min-w-[168px]" to={HERO_COPY.secondaryTo}>
+              </a>
+              <a className="swiss-btn-secondary min-w-[168px]" href={HERO_COPY.secondaryTo}>
                 <span>{HERO_COPY.secondaryCta}</span>
                 <ArrowRight size={16} aria-hidden="true" />
-              </Link>
+              </a>
             </div>
           </div>
 
-          <div className="mx-auto w-full max-w-[420px] md:col-span-5 md:max-w-none">
+          <div className="mx-auto w-full max-w-[230px] sm:max-w-[360px] md:col-span-5 md:max-w-none">
             <KineticMoonHorizon />
           </div>
         </div>
@@ -50,14 +50,9 @@ export default function LandingPage() {
         <BuiltOnStrip />
       </section>
 
+      <MainnetProof />
       <FlowsGrid />
       <MakerBand />
-      <section className="border-t border-hairline px-[var(--page-gutter)] py-12">
-        <div className="mx-auto max-w-[var(--container-max)]"><h2 className="text-2xl">Second place in the 1inch Aqua track</h2>
-          <p className="mt-2 text-ink-secondary">ETHGlobal Mumbai 2026. A maker opened a desk on Base and settled lending, borrowing, and early exit trades.</p>
-          <Link to="/docs/mainnet-proof" className="text-link mt-4 inline-block">Read the confirmed transactions →</Link>
-        </div>
-      </section>
       <FaqSection />
     </main>
   )

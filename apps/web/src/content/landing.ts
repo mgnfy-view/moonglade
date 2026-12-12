@@ -8,7 +8,6 @@ export interface FlowSpec {
 }
 
 export interface MakerPillar {
-  index: string
   title: string
   body: string
 }
@@ -26,21 +25,21 @@ export const APP_NAV_ITEMS = [
 ] as const
 
 export const HERO_COPY = {
-  headlinePrimary: 'Fixed-rate credit.',
-  headlineSecondary: 'One swap away.',
+  headlinePrimary: 'A market for loans',
+  headlineSecondary: 'before they mature.',
   description:
-    'Lend at a fixed rate, borrow against your collateral, or exit early on Morpho Midnight.',
-  primaryCta: 'Open app',
-  primaryTo: '/markets',
-  secondaryCta: 'Read docs',
-  secondaryTo: '/docs',
+    'Lend at a fixed rate, borrow against collateral, or sell your loan note early at an available desk quote.',
+  primaryCta: 'Try the demo',
+  primaryTo: '/markets?env=demo',
+  secondaryCta: 'Explore Base markets',
+  secondaryTo: '/markets?env=mainnet',
 } as const
 
 export const FLOW_SPECS: readonly FlowSpec[] = [
   {
     id: 'lend',
     label: 'Lend',
-    pathLabel: 'Loan asset → mgNOTE → Redeem',
+    pathLabel: 'USDC → mgNOTE',
     summary:
       'Swap into mgNOTE to lock a fixed rate until maturity, then redeem your share of repaid Midnight credit.',
     route: '/markets?mode=lend',
@@ -49,7 +48,7 @@ export const FLOW_SPECS: readonly FlowSpec[] = [
   {
     id: 'borrow',
     label: 'Borrow',
-    pathLabel: 'Collateral → Loan asset → Repay',
+    pathLabel: 'WETH collateral → USDC',
     summary:
       'After posting collateral and setting a borrow limit, one swap opens a fixed-rate loan on your own Midnight account.',
     route: '/markets?mode=borrow',
@@ -58,7 +57,7 @@ export const FLOW_SPECS: readonly FlowSpec[] = [
   {
     id: 'exit',
     label: 'Exit early',
-    pathLabel: 'mgNOTE → Loan asset',
+    pathLabel: 'mgNOTE → USDC',
     summary:
       'Sell mgNOTE back to a live desk at its available quote before the one-day pre-maturity cutoff, subject to desk liquidity.',
     route: '/markets?mode=sell',
@@ -67,21 +66,18 @@ export const FLOW_SPECS: readonly FlowSpec[] = [
 ] as const
 
 export const MATURITY_NOTE =
-  'Holding to maturity? Call redeem on the note contract to withdraw your proportional share of repaid Midnight credit.'
+  'Holding to maturity? Redeem your notes for a proportional share of repaid credit.'
 
 export const MAKER_PILLARS: readonly MakerPillar[] = [
   {
-    index: '01',
     title: 'Fees both ways',
-    body: 'Quote both lenders and borrowers with one pricing curve. Each trade pays your spread while offsetting flow keeps net carry small.',
+    body: 'Quote both lenders and borrowers with one pricing curve. Set the fee your desk charges on each fill.',
   },
   {
-    index: '02',
     title: 'Nothing to pre-mint',
     body: 'Settlement hooks mint mgNOTE during the trade against your Midnight position and can burn incoming notes to cancel maker debt.',
   },
   {
-    index: '03',
     title: 'Shared wallet capital',
     body: '1inch Aqua lets multiple desks share balances held in your wallet. Cash float, collateral, allowances, and risk limits still apply.',
   },
@@ -96,12 +92,12 @@ export const FAQ_ITEMS: readonly FaqEntry[] = [
   {
     question: 'Does Moonglade only support USDC and WETH?',
     answer:
-      'No. The current Base demo desk quotes a USDC market backed by WETH collateral, while the deployed contracts support eligible ungated Morpho Midnight markets across assets and maturities.',
+      'No. The recorded Base demo used a USDC market backed by WETH collateral, while the deployed contracts support eligible ungated Morpho Midnight markets across assets and maturities.',
   },
   {
     question: 'Is the marginal curve rate what I receive?',
     answer:
-      'No. The execution rate includes the maker’s fee (30 bps on the Base demo desk), Midnight tick rounding, and trade-size impact along the curve. Always check the quoted output and bounds before signing.',
+      'No. The execution rate includes the maker’s fee (30 bps in the recorded Base demo), Midnight tick rounding, and trade-size impact along the curve. Always check the quoted output and bounds before signing.',
   },
   {
     question: 'How do early exits and maturity redemption differ?',
