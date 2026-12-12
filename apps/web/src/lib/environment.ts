@@ -211,7 +211,7 @@ export function getActiveKnownMarkets(): Array<{ marketId: Hex; label: string }>
   return [
     {
       marketId: DEFAULT_MAINNET_MARKET_ID,
-      label: 'Base USDC / WETH (80% LLTV)',
+      label: 'Base · USDC / WETH',
     },
   ]
 }

@@ -10,7 +10,6 @@ import { Modal } from '../components/ui/Modal'
 import { KpiStripSkeleton, PanelSkeleton } from '../components/ui/Skeleton'
 import { formatDateUtc, formatTokenAmount, formatTokenTotals, shortAddress } from '../lib/curve'
 import { queryKeys } from '../lib/queryKeys'
-import { useEnvironment } from '../theme/EnvironmentProvider'
 import {
   aggregateMakerExposure,
   deleteWizardDraft,
@@ -42,8 +41,7 @@ function DeskRow({ desk, owned }: { desk: DeskSnapshot; owned: boolean }) {
         </div>
 
         <p className="mt-1.5 font-mono text-[11px] text-ink-muted">
-          Hook {shortAddress(desk.hookAddress)} · Maker {shortAddress(desk.maker)} · Matures{' '}
-          {formatDateUtc(desk.desk.maturity)}
+          Matures {formatDateUtc(desk.desk.maturity)} · Desk {shortAddress(desk.hookAddress)} · Maker {shortAddress(desk.maker)}
         </p>
 
         <div className="mt-4 flex flex-wrap gap-x-8 gap-y-2 text-[13px] tabular-nums">
@@ -79,13 +77,13 @@ function DeskRow({ desk, owned }: { desk: DeskSnapshot; owned: boolean }) {
           to={`/desks/${desk.hookAddress}`}
           className="swiss-btn-secondary px-4 py-2 text-[13px]"
         >
-          Trade view
+          Trade
         </Link>
         <Link
           to={`/maker/desks/${desk.hookAddress}`}
           className="swiss-btn-primary px-4 py-2 text-[13px]"
         >
-          Manage desk →
+          {owned ? 'Manage desk' : 'View desk'} →
         </Link>
       </div>
     </article>
@@ -94,7 +92,6 @@ function DeskRow({ desk, owned }: { desk: DeskSnapshot; owned: boolean }) {
 
 export function MakerDashboardPage() {
   const { address, isConnected } = useActiveWallet()
-  const { isDemo, manifest } = useEnvironment()
   const queryClient = useQueryClient()
   const [importOpen, setImportOpen] = useState(false)
   const [importAddress, setImportAddress] = useState('')
@@ -105,11 +102,12 @@ export function MakerDashboardPage() {
   const discovery = useQuery({
     queryKey: queryKeys.desks.all(),
     queryFn: discoverAllDesks,
-    enabled: !isDemo || Boolean(manifest),
     staleTime: 15_000,
     refetchInterval: 30_000,
   })
 
+  const unavailable = discovery.isError || discovery.isPaused ||
+    (discovery.data?.desks.length === 0 && Boolean(discovery.data.failed.length || discovery.data.history.warning))
   const desks = useMemo(() => discovery.data?.desks ?? [], [discovery.data?.desks])
   const drafts = useMemo(() => {
     void draftVersion
@@ -121,10 +119,9 @@ export function MakerDashboardPage() {
     [desks, address],
   )
 
-  const relevantDesksForExposure = isConnected ? ownedDesks : desks
   const exposures = useMemo(
-    () => aggregateMakerExposure(relevantDesksForExposure),
-    [relevantDesksForExposure],
+    () => aggregateMakerExposure(ownedDesks),
+    [ownedDesks],
   )
 
   const debtSummary = formatTokenTotals(exposures.map(e => ({ token: e.loanToken, amount: e.debt })))
@@ -148,18 +145,14 @@ export function MakerDashboardPage() {
   }
 
   return (
-    <div className="mx-auto max-w-[960px] px-4 py-10 sm:px-6 sm:py-14">
-      <header className="flex flex-col gap-6 border-b border-hairline pb-8 sm:flex-row sm:items-end sm:justify-between">
+    <div className="mx-auto max-w-[960px] px-4 py-7 sm:px-6 sm:py-10">
+      <header className="flex flex-col gap-6 border-b border-hairline pb-6 md:flex-row md:items-end md:justify-between">
         <div>
-          <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-ink-muted">
-            Liquidity desks · {isDemo ? 'Base Fork (Demo)' : 'Base'}
-          </p>
-          <h1 className="mt-2 text-[34px] font-medium leading-[1.08] tracking-[-0.025em] text-ink sm:text-[42px]">
-            Make markets.
+          <h1 className="text-[34px] font-medium leading-[1.08] tracking-[-0.025em] text-ink sm:text-[42px]">
+            Market maker desks
           </h1>
           <p className="mt-2.5 max-w-[56ch] text-[15px] leading-[1.55] text-ink-muted">
-            Deploy custom YieldSpace swap curves backed by shared Morpho Midnight credit and
-            manage active desks.
+            Quote both sides of a loan from your wallet.
           </p>
         </div>
 
@@ -232,7 +225,7 @@ export function MakerDashboardPage() {
         </div>
       </header>
 
-      {discovery.isLoading ? (
+      {!isConnected || unavailable ? null : discovery.isLoading ? (
         <div className="mt-8">
           <KpiStripSkeleton columns={3} />
         </div>
@@ -240,7 +233,7 @@ export function MakerDashboardPage() {
         <div className="mt-8 grid grid-cols-1 border border-hairline bg-surface sm:grid-cols-3">
           <div className="border-b border-hairline p-6 sm:border-b-0 sm:border-r">
             <p className="text-[11px] uppercase tracking-[0.12em] text-ink-muted">
-              {isConnected ? 'Your tracked desks' : 'Tracked desks'}
+              {isConnected ? 'Your desks / tracked' : 'Tracked desks'}
             </p>
             <p className="mt-2 text-[28px] font-medium tracking-tight text-ink tabular-nums">
               {isConnected ? `${ownedDesks.length} / ${desks.length}` : desks.length}
@@ -266,7 +259,7 @@ export function MakerDashboardPage() {
       {drafts.length > 0 && (
         <section className="mt-8 border border-hairline bg-surface p-5">
           <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-ink-muted">
-            Resumable drafts
+            Saved drafts
           </p>
           <div className="mt-3 divide-y divide-hairline">
             {drafts.map((draft) => (
@@ -307,11 +300,13 @@ export function MakerDashboardPage() {
       <section className="mt-10 space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="text-[18px] font-medium tracking-tight text-ink">
-            {isConnected && ownedDesks.length > 0 ? 'Your desks & tracked desks' : 'Tracked desks'}
+            {isConnected && ownedDesks.length > 0 ? 'All tracked desks' : 'Tracked desks'}
           </h2>
         </div>
 
-        {discovery.isLoading ? (
+        {unavailable ? (
+          <p role="alert">Could not load desks. <button type="button" className="underline" onClick={() => void discovery.refetch()}>Retry</button></p>
+        ) : discovery.isLoading ? (
           <PanelSkeleton heightClass="h-36" label="Loading tracked desks" />
         ) : desks.length === 0 ? (
           <div className="border border-hairline bg-surface p-7">

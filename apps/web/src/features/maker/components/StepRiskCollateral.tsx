@@ -170,7 +170,7 @@ export function StepRiskCollateral({
           onClick={onContinue}
           className="swiss-btn-primary px-6 py-2.5 text-[13px] disabled:opacity-45"
         >
-          Continue to Deploy & Launch →
+          Review desk →
         </button>
       </div>
 
@@ -179,7 +179,7 @@ export function StepRiskCollateral({
         onOpenChange={setConfirmUnlimitedOpen}
         tone="warning"
         title="Grant unlimited token allowances?"
-        description="Instead of bounded per-desk caps derived from your risk configuration, approvals will grant MAX_UINT256 spending limits."
+        description="This gives the contract unlimited token spending permissions. Your desk’s configured limits do not cap this allowance."
         rows={[
           { label: 'Scope', value: 'Aqua, Desk Hook & Midnight' },
           { label: 'Tokens', value: `${loanSymbol}, mgNOTE, ${collSymbol}` },

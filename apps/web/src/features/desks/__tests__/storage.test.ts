@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { CONTRACTS, DEFAULT_DESK_HOOK, KNOWN_MARKETS } from '../../../lib/contracts'
+import { CONTRACTS, DEFAULT_DESK_HOOK, MARKET_ID } from '../../../lib/contracts'
 import {
   deleteWizardDraft,
   getKnownDeskAddresses,
@@ -53,7 +53,7 @@ describe('desk localStorage registries & wizard drafts', () => {
   it('seeds default desk, note, and market and deduplicates case-insensitively', () => {
     expect(getKnownDeskAddresses()).toEqual([DEFAULT_DESK_HOOK])
     expect(getKnownNoteAddresses()).toEqual([CONTRACTS.note])
-    expect(getKnownMarketIds()).toEqual([KNOWN_MARKETS[0].marketId])
+    expect(getKnownMarketIds()).toEqual([MARKET_ID])
 
     const added = '0x1111111111111111111111111111111111111111' as const
     registerKnownDeskAddress(added)
@@ -64,7 +64,7 @@ describe('desk localStorage registries & wizard drafts', () => {
   it('saves, updates, and deletes wizard drafts cleanly', () => {
     saveWizardDraft({
       id: 'draft-1',
-      marketId: KNOWN_MARKETS[0].marketId,
+      marketId: MARKET_ID,
       sensitivity: '0.1',
       rateFloorPct: '0.5',
       feeBps: '30',

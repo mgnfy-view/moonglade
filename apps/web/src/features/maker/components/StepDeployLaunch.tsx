@@ -35,9 +35,9 @@ export function StepDeployLaunch({
     <div className="space-y-6">
       <dl className="grid grid-cols-2 gap-4 border-b border-hairline pb-5 text-[13px] sm:grid-cols-3">
         <div>
-          <dt className="text-ink-muted">Cash / Note budget</dt>
+          <dt className="text-ink-muted">Cash / note budgets</dt>
           <dd className="mt-1 font-medium text-ink tabular-nums">
-            {wizard.virtualLoan} {loanSymbol} / {wizard.virtualNote}
+            {wizard.virtualLoan} {loanSymbol} / {wizard.virtualNote} mgNOTE
           </dd>
         </div>
         <div>
@@ -55,8 +55,8 @@ export function StepDeployLaunch({
       </dl>
 
       {!wizard.isConnected ? (
-        <div className="flex items-center justify-between gap-4">
-          <span className="text-[13px] text-ink-muted">Connect maker wallet to deploy.</span>
+        <div className="flex flex-col gap-3">
+          <span className="text-[13px] text-ink-muted">Connect the wallet that will own this desk.</span>
           <WalletSlot primary />
         </div>
       ) : wizard.isWrongChain ? (
@@ -136,7 +136,7 @@ export function StepDeployLaunch({
                 to={`/maker/desks/${wizard.hookAddress}`}
                 className="swiss-btn-primary px-5 py-2 text-[13px]"
               >
-                Open desk console →
+                Manage desk →
               </Link>
             </div>
           ) : (
@@ -146,7 +146,7 @@ export function StepDeployLaunch({
               onClick={() => void wizard.runRemainingSetupSteps()}
               className="swiss-btn-primary h-11 w-full text-[14px] disabled:opacity-45"
             >
-              {wizard.busy ? 'Executing setup steps…' : 'Authorize, configure & ship desk'}
+              {wizard.busy ? 'Executing setup steps…' : 'Authorize and launch desk'}
             </button>
           )}
         </div>
@@ -184,7 +184,7 @@ export function StepDeployLaunch({
           open={confirmDeployOpen}
           onOpenChange={setConfirmDeployOpen}
           title="Deploy MoongladeDeskHook?"
-          description="Confirm immutable constructor parameters before sending contract creation."
+          description="Check these settings before deploying. You cannot change them after deployment."
           rows={[
             { label: 'Maker owner', value: shortAddress(wizard.address) },
             { label: 'Canonical note', value: shortAddress(wizard.resolvedNote) },

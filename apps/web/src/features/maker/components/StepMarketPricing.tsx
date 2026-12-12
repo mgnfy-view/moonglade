@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { CollapsibleSection } from '../../../components/ui/CollapsibleSection'
 import type { useMakerWizard } from '../../../hooks/useMakerWizard'
-import { KNOWN_MARKETS, WAD } from '../../../lib/contracts'
+import { getActiveKnownMarkets } from '../../../lib/environment'
+import { WAD } from '../../../lib/contracts'
 import { formatDateUtc, shortAddress } from '../../../lib/curve'
 
 export function StepMarketPricing({
@@ -13,8 +14,9 @@ export function StepMarketPricing({
   loanSymbol: string
   onContinue: () => void
 }) {
+  const markets = getActiveKnownMarkets()
   const [customMarketMode, setCustomMarketMode] = useState(
-    () => !KNOWN_MARKETS.some((m) => m.marketId.toLowerCase() === wizard.marketId.toLowerCase()),
+    () => !markets.some((m) => m.marketId.toLowerCase() === wizard.marketId.toLowerCase()),
   )
   const [advancedOpen, setAdvancedOpen] = useState(false)
 
@@ -34,7 +36,13 @@ export function StepMarketPricing({
           </label>
           <button
             type="button"
-            onClick={() => setCustomMarketMode((prev) => !prev)}
+            onClick={() => {
+              if (customMarketMode && !markets.some(m => m.marketId.toLowerCase() === wizard.marketId.toLowerCase())) {
+                wizard.setMarketId(markets[0].marketId)
+              }
+              setCustomMarketMode(!customMarketMode)
+            }}
+            disabled={markets.length === 0}
             className="text-[12px] text-accent hover:underline"
           >
             {customMarketMode ? 'Choose known market' : 'Enter market ID'}
@@ -53,12 +61,12 @@ export function StepMarketPricing({
         ) : (
           <select
             id="wizard-market-select"
-            value={wizard.marketId}
+            value={wizard.marketId.toLowerCase()}
             onChange={(e) => wizard.setMarketId(e.target.value)}
             className="mt-2 h-11 w-full border border-hairline bg-canvas px-3 text-[13px] text-ink outline-none focus:border-ink"
           >
-            {KNOWN_MARKETS.map((m) => (
-              <option key={m.marketId} value={m.marketId}>
+            {markets.map((m) => (
+              <option key={m.marketId} value={m.marketId.toLowerCase()}>
                 {m.label}
               </option>
             ))}
@@ -95,7 +103,7 @@ export function StepMarketPricing({
       <div className="grid gap-4 border-t border-hairline pt-6 sm:grid-cols-3">
         <div>
           <label htmlFor="wizard-fee-bps" className="block text-[12px] text-ink-muted">
-            Swap fee (bps)
+            Fee (100 bps = 1%)
           </label>
           <input
             id="wizard-fee-bps"
@@ -135,7 +143,7 @@ export function StepMarketPricing({
       </div>
 
       <div className="flex items-center justify-between border-t border-hairline pt-4 text-[13px]">
-        <span className="text-ink-muted">Quoted starting rate</span>
+        <span className="text-ink-muted">Starting rate for a small trade</span>
         <span className="font-medium text-ink tabular-nums">
           {wizard.previewError ? 'Unavailable' : previewAprDisplay}
         </span>
@@ -187,7 +195,7 @@ export function StepMarketPricing({
           onClick={onContinue}
           className="swiss-btn-primary px-6 py-2.5 text-[13px] disabled:opacity-45"
         >
-          Continue to Risk & Collateral →
+          Set limits →
         </button>
       </div>
     </div>

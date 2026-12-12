@@ -39,15 +39,15 @@ export function DeskUnwindTab({
       <div className="space-y-6">
         {!ops.isMakerOwner && (
           <p className="border border-hairline bg-canvas p-4 text-[13px] text-ink-muted">
-            Connect the maker owner wallet ({shortAddress(snap.maker)}) to pause or unwind.
+            Connect the desk owner’s wallet ({shortAddress(snap.maker)}) to pause or unwind.
           </p>
         )}
 
         <div className="flex flex-col justify-between gap-4 border-b border-hairline pb-5 sm:flex-row sm:items-center">
           <div>
-            <p className="text-[14px] font-medium text-ink">1. Pause & dock desk</p>
+            <p className="text-[14px] font-medium text-ink">1. Stop quoting</p>
             <p className="mt-0.5 text-[12px] text-ink-muted">
-              Deactivates hook callbacks and zeroes Aqua strategy budgets.
+              This clears the desk’s Aqua budgets. Outstanding debt still needs repayment.
             </p>
           </div>
           <button
@@ -56,7 +56,7 @@ export function DeskUnwindTab({
             onClick={() => setPendingConfirm({ kind: 'pause' })}
             className="swiss-btn-secondary px-4 py-2 text-[13px] disabled:opacity-45"
           >
-            {!snap.desk.active && !snap.desk.registered ? 'Paused & docked' : 'Pause & dock'}
+            {!snap.desk.active && !snap.desk.registered ? 'Paused' : 'Stop quoting'}
           </button>
         </div>
 
@@ -195,8 +195,8 @@ export function DeskUnwindTab({
           if (!open) setPendingConfirm(null)
         }}
         tone="warning"
-        title="Pause & dock desk?"
-        description="Calls deactivate() on MoongladeDeskHook and dock() on 1inch Aqua to halt quoting immediately."
+        title="Stop quoting on this desk?"
+        description="Deactivate the desk and clear its Aqua budgets. This does not repay debt or release collateral."
         rows={[
           { label: 'Desk hook', value: shortAddress(snap.hookAddress) },
           {

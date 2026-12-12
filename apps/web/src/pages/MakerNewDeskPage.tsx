@@ -20,7 +20,7 @@ export function MakerNewDeskPage() {
   const collSymbol = selectedCollateral?.token.symbol ?? 'WETH'
 
   return (
-    <div className="mx-auto max-w-[620px] px-4 py-10 sm:px-6 sm:py-14">
+    <div className="mx-auto max-w-[620px] px-4 py-7 sm:px-6 sm:py-10">
       <div className="mb-6 flex items-center justify-between gap-4">
         <Link
           to="/maker"
@@ -37,16 +37,16 @@ export function MakerNewDeskPage() {
       </div>
 
       <h1 className="text-[32px] font-medium leading-[1.1] tracking-[-0.025em] text-ink">
-        Launch a desk.
+        Create a desk
       </h1>
 
       <div className="mt-6 border border-hairline bg-surface">
         <nav aria-label="Desk setup steps" className="grid grid-cols-3 border-b border-hairline">
           {(
             [
-              { step: 1 as const, label: '1. Market & Pricing' },
-              { step: 2 as const, label: '2. Risk & Collateral' },
-              { step: 3 as const, label: '3. Deploy & Launch' },
+              { step: 1 as const, label: '1. Pricing' },
+              { step: 2 as const, label: '2. Limits' },
+              { step: 3 as const, label: '3. Launch' },
             ]
           ).map((item) => {
             const active = uiStep === item.step
@@ -54,6 +54,7 @@ export function MakerNewDeskPage() {
               <button
                 key={item.step}
                 type="button"
+                aria-current={active ? 'step' : undefined}
                 onClick={() => setUiStep(item.step)}
                 className={`border-b-2 px-3 py-3.5 text-center text-[12px] transition-colors sm:text-[13px] ${
                   active
@@ -67,7 +68,12 @@ export function MakerNewDeskPage() {
           })}
         </nav>
 
-        <div className="p-6 sm:p-8">
+        <div className="p-5 sm:p-8">
+          <p className="mb-5 text-sm leading-relaxed text-ink-secondary">
+            {uiStep === 1 ? 'Choose a market and set how much cash and how many notes your desk can quote.' :
+              uiStep === 2 ? 'Limit how much debt and collateral your wallet can take on across desks in this market.' :
+              'Review your limits before deploying the desk and granting permissions.'}
+          </p>
           {uiStep === 1 && (
             <StepMarketPricing
               wizard={wizard}

@@ -12,9 +12,9 @@ export function DeskOverviewTab({ snap }: { snap: DeskSnapshot }) {
     <div className="space-y-6">
       <dl className="grid gap-x-8 gap-y-4 text-[13px] sm:grid-cols-2">
         <div className="flex justify-between border-b border-hairline pb-2.5">
-          <dt className="text-ink-muted">Fixed rate</dt>
+          <dt className="text-ink-muted">Small trade rate</dt>
           <dd className="font-medium text-ink tabular-nums">
-            {snap.desk.rate > 0 ? `${snap.desk.rate.toFixed(2)}% APR` : '—'}
+            {snap.desk.rate > 0 ? `${snap.desk.rate.toFixed(2)}%` : '—'}
           </dd>
         </div>
         <div className="flex justify-between border-b border-hairline pb-2.5">
@@ -24,7 +24,7 @@ export function DeskOverviewTab({ snap }: { snap: DeskSnapshot }) {
           </dd>
         </div>
         <div className="flex justify-between border-b border-hairline pb-2.5">
-          <dt className="text-ink-muted">Curve model</dt>
+          <dt className="text-ink-muted">Pricing curve</dt>
           <dd className="font-medium text-ink">{snap.curveName}</dd>
         </div>
         <div className="flex justify-between border-b border-hairline pb-2.5">
@@ -34,14 +34,14 @@ export function DeskOverviewTab({ snap }: { snap: DeskSnapshot }) {
           </dd>
         </div>
         <div className="flex justify-between border-b border-hairline pb-2.5">
-          <dt className="text-ink-muted">Max debt cap</dt>
+          <dt className="text-ink-muted">Debt limit</dt>
           <dd className="font-medium text-ink tabular-nums">
             {formatTokenAmount(snap.riskConfig.maxDebt, snap.loanToken.decimals, 2)}{' '}
             {snap.loanToken.symbol}
           </dd>
         </div>
         <div className="flex justify-between border-b border-hairline pb-2.5">
-          <dt className="text-ink-muted">Auto-burn notes</dt>
+          <dt className="text-ink-muted">Auto-repay with notes</dt>
           <dd className="font-medium text-ink">
             {snap.riskConfig.autoBurn ? 'Enabled' : 'Disabled'}
           </dd>

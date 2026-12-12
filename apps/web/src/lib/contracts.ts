@@ -30,13 +30,6 @@ export const DEFAULT_DESK_HOOK: Address = CONTRACTS.hook
 export const MARKET_ID =
   '0x2231090fb0a9859a42ec77b8db118af2f725d06471390e326fbe5eeb9724af02' as const
 
-export const KNOWN_MARKETS = [
-  {
-    marketId: MARKET_ID as Hex,
-    label: 'USDC / WETH · 25 Dec 2026',
-  },
-] as const
-
 export const ZERO_BYTES32 =
   '0x0000000000000000000000000000000000000000000000000000000000000000' as Hex
 

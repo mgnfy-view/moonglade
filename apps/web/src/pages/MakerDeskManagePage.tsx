@@ -68,7 +68,7 @@ export function MakerDeskManagePage() {
   }
 
   return (
-    <div className="mx-auto max-w-[820px] px-4 py-10 sm:px-6 sm:py-14">
+    <div className="mx-auto max-w-[820px] px-4 py-7 sm:px-6 sm:py-10">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <Link
           to="/maker"
@@ -79,7 +79,7 @@ export function MakerDeskManagePage() {
         </Link>
         {snap && (
           <Link to={`/desks/${snap.hookAddress}`} className="text-[13px] text-link">
-            Open trader view ↗
+            View quotes →
           </Link>
         )}
       </div>
@@ -92,7 +92,7 @@ export function MakerDeskManagePage() {
       ) : ops.queryError || !snap ? (
         <div className="flex flex-col items-start justify-between gap-4 border border-hairline bg-surface p-8 sm:flex-row sm:items-center">
           <div>
-            <p className="text-[15px] text-ink">Unable to load desk snapshot.</p>
+            <p className="text-[15px] text-ink">Could not load this desk.</p>
             <p className="mt-1 text-[13px] text-ink-muted">
               {ops.queryError ?? 'Unknown desk address.'}
             </p>
@@ -123,39 +123,37 @@ export function MakerDeskManagePage() {
               )}
             </div>
             <p className="mt-1.5 font-mono text-[12px] text-ink-muted">
-              Desk {shortAddress(snap.hookAddress)} · Maker {shortAddress(snap.maker)} · Matures{' '}
-              {formatDateUtc(snap.desk.maturity)}
+              Matures {formatDateUtc(snap.desk.maturity)} · Desk {shortAddress(snap.hookAddress)} · Maker {shortAddress(snap.maker)}
             </p>
           </header>
 
           {ops.siblingDesks.length > 0 && (
             <div className="mt-6 border border-hairline bg-surface px-5 py-3.5 text-[13px] text-ink-muted">
-              Shared Morpho Midnight position is active across{' '}
-              <strong className="font-medium text-ink">{ops.siblingDesks.length + 1} desks</strong>{' '}
-              for this maker wallet.
+              This wallet shares debt and collateral across{' '}
+              <strong className="font-medium text-ink">{ops.siblingDesks.length + 1} desks</strong>.
             </div>
           )}
 
-          <div className="mt-6 grid grid-cols-1 border border-hairline bg-surface sm:grid-cols-3">
-            <div className="border-b border-hairline p-5 sm:border-b-0 sm:border-r">
+          <div className="mt-6 grid grid-cols-2 border border-hairline bg-surface sm:grid-cols-3">
+            <div className="min-w-0 border-b border-hairline p-4 sm:border-b-0 sm:border-r">
               <p className="text-[11px] uppercase tracking-[0.12em] text-ink-muted">Shared debt</p>
-              <p className="mt-1.5 text-[24px] font-medium text-ink tabular-nums">
+              <p className="mt-1.5 break-words text-[18px] sm:text-[24px] font-medium text-ink tabular-nums">
                 {formatTokenAmount(snap.makerPosition.debt, snap.loanToken.decimals, 2)}{' '}
                 {snap.loanToken.symbol}
               </p>
             </div>
-            <div className="border-b border-hairline p-5 sm:border-b-0 sm:border-r">
+            <div className="min-w-0 border-b border-hairline p-4 sm:border-b-0 sm:border-r">
               <p className="text-[11px] uppercase tracking-[0.12em] text-ink-muted">
                 Posted collateral
               </p>
-              <p className="mt-1.5 text-[24px] font-medium text-ink tabular-nums">
+              <p className="mt-1.5 break-words text-[18px] sm:text-[24px] font-medium text-ink tabular-nums">
                 {formatTokenAmount(snap.makerPosition.postedCollateral, snap.collateralToken.decimals, 4)}{' '}
                 {snap.collateralToken.symbol}
               </p>
             </div>
-            <div className="p-5">
+            <div className="col-span-2 p-4 sm:col-span-1">
               <p className="text-[11px] uppercase tracking-[0.12em] text-ink-muted">
-                Aqua virtual budgets
+                Cash and note budgets
               </p>
               <p className="mt-1.5 text-[15px] font-medium text-ink tabular-nums">
                 {formatTokenAmount(snap.budgets.cashBudget, snap.loanToken.decimals, 2)}{' '}
@@ -176,8 +174,8 @@ export function MakerDeskManagePage() {
             <Tabs value={tab} onValueChange={(v) => setTab(v as ManageTab)}>
               <TabsList aria-label="Desk management tabs" className="grid-cols-3">
                 <TabsTrigger value="overview">Overview</TabsTrigger>
-                <TabsTrigger value="pricing">Pricing & Limits</TabsTrigger>
-                <TabsTrigger value="unwind">Close / Unwind</TabsTrigger>
+                <TabsTrigger value="pricing">Pricing & limits</TabsTrigger>
+                <TabsTrigger value="unwind">Close desk</TabsTrigger>
               </TabsList>
 
               <div className="p-6 sm:p-8">
