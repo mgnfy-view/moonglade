@@ -57,7 +57,7 @@ function saveAddress(key: string, seeds: readonly Address[], address: Address): 
 function deskSeeds(): Address[] {
   if (getRuntimeEnvironment().mode === 'demo') {
     const manifest = getDemoManifest()
-    return manifest?.deskA?.hook ? [manifest.deskA.hook] : []
+    return manifest?.deskA?.hook ? [manifest.deskA.hook, ...(manifest.offers ?? []).map(d => d.hook)] : []
   }
   const hook = getActiveDefaultDeskHook()
   return hook ? [hook] : []

@@ -9,7 +9,6 @@ const env = vi.hoisted(() => ({ mode: 'demo', isDemo: true, manifest: null, mani
 vi.mock('../../theme/EnvironmentProvider', () => ({ useEnvironment: () => env }))
 vi.mock('../shared/CommandPalette', () => ({ CommandPalette: () => null }))
 vi.mock('../shared/ThemeToggle', () => ({ ThemeToggle: () => null }))
-vi.mock('../shared/DemoControlBar', () => ({ DemoControlBar: () => null }))
 vi.mock('../shared/WalletSlot', () => ({ WalletSlot: () => null }))
 
 function render(path: string) {

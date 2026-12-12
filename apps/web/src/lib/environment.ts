@@ -16,6 +16,7 @@ export interface DemoManifest {
   chainId: number
   seededAt: string
   faucetTreasury: Address
+  faucetTokens?: Array<{ symbol: string; address: Address; decimals: number; collateralOnly?: boolean }>
   deskA: {
     hook: Address
     note: Address
@@ -24,6 +25,7 @@ export interface DemoManifest {
     maturity: string
     symbol: string
   }
+  offers?: Array<{ hook: Address; marketId: Hex; note: Address; maturity: string; collateral: Address }>
   noteB: {
     note: Address
     marketId: Hex
@@ -38,15 +40,10 @@ export interface FundSandboxResponse {
   ok: boolean
   recipient: Address
   chainId: number
-  amounts: {
-    eth: string
-    usdc: string
-    weth: string
-    maturedNote: string
-  }
-  maturedNoteAddress: Address | null
-  maturedMarketId: Hex | null
-  txHashes: Array<{ asset: string; amount: string; hash: Hex }>
+  symbol: string
+  amount: string
+  hash: Hex
+  gasAdded: boolean
 }
 
 export interface RuntimeEnvironmentConfig {
@@ -96,8 +93,7 @@ export function getActiveChain() {
 
 export function getDemoRpcBaseUrl(): string {
   if (isLocalApp()) {
-    const port = import.meta.env.VITE_LOCAL_DEMO_GATEWAY_PORT || '8787'
-    return `http://127.0.0.1:${port}`
+    return `${window.location.origin}/__demo`
   }
   return trimTrailingSlash(import.meta.env.VITE_DEMO_RPC_URL?.trim() || DEFAULT_DEMO_RPC_URL)
 }
@@ -195,10 +191,10 @@ export function getActiveKnownMarkets(): Array<{ marketId: Hex; label: string }>
         marketId: currentManifest.deskA.marketId,
         label: `Demo Active Market (${currentManifest.deskA.symbol})`,
       },
-      {
-        marketId: currentManifest.noteB.marketId,
-        label: `Demo Matured Note (${currentManifest.noteB.symbol})`,
-      },
+      ...(currentManifest.offers ?? []).map(offer => ({
+        marketId: offer.marketId,
+        label: `Demo market ${offer.marketId.slice(0, 8)}`,
+      })),
     ]
     const seen = new Set<string>()
     return entries.filter((entry) => {
@@ -231,34 +227,30 @@ export async function fetchDemoManifest(signal?: AbortSignal): Promise<DemoManif
   return data
 }
 
-export class FaucetCooldownError extends Error {
-  readonly retryAfterSeconds: number
-
-  constructor(message: string, retryAfterSeconds: number) {
-    super(message)
-    this.name = 'FaucetCooldownError'
-    this.retryAfterSeconds = retryAfterSeconds
-  }
-}
-
-export async function requestDemoFunds(address: Address): Promise<FundSandboxResponse> {
+export async function ensureDemoGas(wallet: WalletClient, address: Address) {
+  assertWalletEnvironment(wallet)
+  if (currentMode !== 'demo') return
   const res = await fetch(`${getDemoRpcBaseUrl()}/fund`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ address }),
+    body: JSON.stringify({ address, gasOnly: true }),
+    signal: AbortSignal.timeout(30_000),
+  })
+  const result = await res.json().catch(() => null)
+  if (!res.ok || !result?.ok || result.chainId !== getDemoChain().id || result.recipient !== address) {
+    throw new Error('Could not add demo ETH for gas. Please retry.')
+  }
+}
+
+export async function requestDemoFunds(address: Address, tokenAddress: Address, amount: string): Promise<FundSandboxResponse> {
+  const res = await fetch(`${getDemoRpcBaseUrl()}/fund`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ address, tokenAddress, amount }),
   })
   const payload = (await res.json().catch(() => null)) as
-    | (FundSandboxResponse & { error?: string; retryAfterSeconds?: number })
+    | (FundSandboxResponse & { error?: string })
     | null
-
-  if (res.status === 429) {
-    const headerRetry = Number(res.headers.get('Retry-After') || 0)
-    const retryAfterSeconds = payload?.retryAfterSeconds || headerRetry || 60
-    throw new FaucetCooldownError(
-      payload?.error || `Faucet cooldown active. Try again in ${retryAfterSeconds}s.`,
-      retryAfterSeconds,
-    )
-  }
 
   if (!res.ok || !payload?.ok) {
     throw new Error(payload?.error || 'Demo faucet request failed.')

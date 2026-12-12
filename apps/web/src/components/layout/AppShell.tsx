@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
 import { ArrowRight, ArrowUpRight, Menu, Search, X } from 'lucide-react'
 import { Link, useLocation } from 'react-router-dom'
-import { APP_NAV_ITEMS } from '../../content/landing'
+import { APP_NAV_ITEMS, DOCS_LINK } from '../../content/landing'
 import { LANDING_SECTIONS, useLandingScroll } from '../../hooks/useSectionScroll'
 import { explorerAddressUrl } from '../../lib/contracts'
 import { getActiveDefaultDeskHook, getActiveExplorerBaseUrl, isLocalApp } from '../../lib/environment'
@@ -10,7 +10,7 @@ import { useEnvironment } from '../../theme/EnvironmentProvider'
 import { BrandWordmark } from '../shared/BrandWordmark'
 import { CommandPalette } from '../shared/CommandPalette'
 import { ConfirmActionDialog } from '../ui/ConfirmActionDialog'
-import { DemoControlBar } from '../shared/DemoControlBar'
+import { DemoWidget } from '../shared/DemoWidget'
 import { ThemeToggle } from '../shared/ThemeToggle'
 import { WalletSlot } from '../shared/WalletSlot'
 
@@ -29,7 +29,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     if (!destination) return
     // A fresh document isolates in-flight reads, forms, wallets and transaction state.
     const path = pathname.startsWith('/maker/') ? '/maker'
-      : pathname.startsWith('/desks/') || pathname === '/swap' ? '/markets' : pathname
+      : pathname.startsWith('/desks/') || pathname === '/markets' ? '/swap' : pathname
     window.location.replace(path + '?env=' + destination)
   }
   const { activeSection, scrollToSection } = useLandingScroll()
@@ -46,16 +46,15 @@ export function AppShell({ children }: { children: ReactNode }) {
     pathname === '/makers' ||
     pathname === '/swap' ||
     pathname.startsWith('/desks/')
-  const isAppRoute =
-    isTradeRoute ||
-    pathname === '/portfolio' ||
-    pathname === '/maker' ||
-    pathname.startsWith('/maker/')
+  const activeRoute = isTradeRoute
+    ? '/swap'
+    : APP_NAV_ITEMS.find(({ to }) => pathname === to || pathname.startsWith(to + '/'))?.to
+  const isAppRoute = Boolean(activeRoute)
 
   return (
     <div className="flex min-h-svh flex-col bg-canvas text-ink">
       <header className="sticky top-0 z-40 border-b border-hairline bg-canvas">
-        <div className="page-frame flex h-[68px] items-center justify-between gap-4 md:h-[76px]">
+        <div className={`page-frame flex h-[68px] items-center justify-between gap-4 md:h-[76px] ${isAppRoute ? 'lg:grid lg:grid-cols-[1fr_auto_1fr] lg:justify-items-start' : ''}`}>
           <BrandWordmark />
 
           <nav className="hidden items-center gap-6 lg:flex" aria-label="Primary navigation">
@@ -88,13 +87,11 @@ export function AppShell({ children }: { children: ReactNode }) {
 
             {isAppRoute &&
               APP_NAV_ITEMS.map((item) => {
-                const active =
-                  item.to === '/markets'
-                    ? isTradeRoute
-                    : pathname === item.to || pathname.startsWith(`${item.to}/`)
+                const active = item.to === activeRoute
                 return (
                   <Link
                     key={item.to}
+                    aria-current={active ? 'page' : undefined}
                     to={item.to}
                     className={`inline-flex min-h-[44px] items-center whitespace-nowrap text-[13px] font-medium transition-colors ${
                       active
@@ -125,7 +122,8 @@ export function AppShell({ children }: { children: ReactNode }) {
             )}
           </nav>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center justify-self-end gap-2">
+            <div className={isAppRoute ? "hidden items-center gap-2 min-[440px]:flex" : "contents"}>
             <button
               type="button"
               onClick={() => setPaletteOpen(true)}
@@ -140,45 +138,17 @@ export function AppShell({ children }: { children: ReactNode }) {
             </button>
 
             <ThemeToggle compact />
+            </div>
 
             {isAppRoute && (
-              <div
-                role="group"
-                aria-label="Network environment"
-                className="hidden items-center rounded-[var(--radius-xs)] border border-hairline bg-surface p-0.5 sm:inline-flex"
-              >
-                <button
-                  type="button"
-                  aria-pressed={mode === 'mainnet'}
-                  onClick={() => handleSwitchMode('mainnet')}
-                  className={`rounded-[2px] px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                    mode === 'mainnet'
-                      ? 'bg-ink text-canvas'
-                      : 'text-ink-secondary hover:text-ink'
-                  }`}
-                >
-                  Base Mainnet
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={mode === 'demo'}
-                  onClick={() => handleSwitchMode('demo')}
-                  className={`rounded-[2px] px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                    mode === 'demo'
-                      ? 'bg-accent text-accent-on'
-                      : 'text-ink-secondary hover:text-ink'
-                  }`}
-                >
-                  Demo
-                </button>
-              </div>
+              <DemoWidget deskExplorer={deskExplorer} onSwitch={() => handleSwitchMode(isDemo ? 'mainnet' : 'demo')} />
             )}
 
             {isAppRoute ? (
               !isDemo && <div className="hidden sm:inline-flex"><WalletSlot /></div>
             ) : (
               <Link
-                to="/markets"
+                to="/swap"
                 className="hidden min-h-[40px] items-center gap-2 rounded-[var(--radius-xs)] bg-ink px-3.5 py-2 text-[13px] font-medium whitespace-nowrap text-canvas transition-colors hover:bg-accent hover:text-accent-on lg:inline-flex"
               >
                 <span>Open app</span>
@@ -221,6 +191,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                         <Link
                           key={item.to}
                           to={item.to}
+                          aria-current={item.to === activeRoute ? 'page' : undefined}
                           onClick={() => setMobileOpen(false)}
                           className="flex min-h-[48px] items-center justify-between border-b border-hairline px-2 text-base font-medium"
                         >
@@ -268,43 +239,22 @@ export function AppShell({ children }: { children: ReactNode }) {
                   </nav>
 
                   <div className="mt-auto space-y-3">
-                    {isAppRoute && (
-                      <div
-                        role="group"
-                        aria-label="Mobile network environment"
-                        className="grid grid-cols-2 rounded-[var(--radius-xs)] border border-hairline bg-surface p-0.5"
-                      >
-                        <button
-                          type="button"
-                          aria-pressed={mode === 'mainnet'}
-                          onClick={() => handleSwitchMode('mainnet')}
-                          className={`rounded-[2px] py-2 text-xs font-medium transition-colors ${
-                            mode === 'mainnet'
-                              ? 'bg-ink text-canvas'
-                              : 'text-ink-secondary hover:text-ink'
-                          }`}
-                        >
-                          Base Mainnet
-                        </button>
-                        <button
-                          type="button"
-                          aria-pressed={mode === 'demo'}
-                          onClick={() => handleSwitchMode('demo')}
-                          className={`rounded-[2px] py-2 text-xs font-medium transition-colors ${
-                            mode === 'demo'
-                              ? 'bg-accent text-accent-on'
-                              : 'text-ink-secondary hover:text-ink'
-                          }`}
-                        >
-                          Demo
-                        </button>
-                      </div>
-                    )}
                     {isAppRoute ? (
-                      <WalletSlot primary />
+                      <>
+                        <div className="flex items-center justify-between min-[440px]:hidden">
+                          <button className="inline-flex min-h-10 items-center gap-2 text-sm" onClick={() => {
+                            setMobileOpen(false)
+                            setPaletteOpen(true)
+                          }}>
+                            <Search size={16} aria-hidden="true" /> Quick jump
+                          </button>
+                          <ThemeToggle compact />
+                        </div>
+                        {!isDemo && <WalletSlot primary />}
+                      </>
                     ) : (
                       <Link
-                        to="/markets"
+                        to="/swap"
                         onClick={() => setMobileOpen(false)}
                         className="swiss-btn-primary w-full"
                       >
@@ -319,11 +269,6 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </div>
       </header>
-      {isAppRoute && (isDemo
-        ? <DemoControlBar />
-        : <div className="border-b border-hairline bg-surface px-[var(--page-gutter)] py-2 text-xs font-medium">
-            Base Mainnet · Real funds
-          </div>)}
       <ConfirmActionDialog
         open={destination !== null}
         onOpenChange={(open) => { if (!open) setDestination(null) }}
@@ -338,7 +283,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
 
-      <div id="content" className="min-w-0 flex-1">
+      <div id="content" className={`min-w-0 flex-1 ${isTradeRoute ? 'flex flex-col justify-center' : ''}`}>
         {isAppRoute && isDemo && !manifest ? (
           <div className="page-frame py-16" role="status">
             <h1 className="text-3xl font-medium">{manifestLoading ? 'Preparing the demo…' : 'Demo unavailable'}</h1>
@@ -359,6 +304,11 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="page-frame flex flex-wrap items-center justify-between gap-4 py-6 text-xs text-ink-muted">
           <span>© {new Date().getFullYear()} Moonglade</span>
           <nav className="flex flex-wrap items-center gap-5" aria-label="Footer links">
+            {isAppRoute && (
+              <Link to={DOCS_LINK.to} className="hover:text-ink">
+                {DOCS_LINK.label}
+              </Link>
+            )}
             {isLanding && (
               <Link to="/docs/whitepaper" className="hover:text-ink">
                 Whitepaper
@@ -373,14 +323,14 @@ export function AppShell({ children }: { children: ReactNode }) {
               <span>GitHub</span>
               <ArrowUpRight size={12} aria-hidden="true" />
             </a>
-            {isAppRoute && deskExplorer && (
+            {isAppRoute && !isDemo && deskExplorer && (
               <a
                 href={deskExplorer}
                 target="_blank"
                 rel="noreferrer"
                 className="inline-flex items-center gap-1 hover:text-ink"
               >
-                <span>{isDemo ? 'Demo Explorer' : 'Base Explorer'}</span>
+                <span>Base Explorer</span>
                 <ArrowUpRight size={12} aria-hidden="true" />
               </a>
             )}

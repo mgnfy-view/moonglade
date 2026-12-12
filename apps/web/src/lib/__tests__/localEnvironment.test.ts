@@ -4,7 +4,7 @@ import { generatePrivateKey } from 'viem/accounts'
 async function openPage(hostname: string, search = '') {
   vi.resetModules()
   vi.stubGlobal('window', {
-    location: { hostname, search },
+    location: { hostname, search, origin: `http://${hostname}:5173` },
     sessionStorage: { getItem: () => null, setItem: vi.fn() },
   })
   const env = await import('../environment')
@@ -14,7 +14,6 @@ async function openPage(hostname: string, search = '') {
 
 describe('one localhost app with two signing environments', () => {
   beforeEach(() => {
-    vi.stubEnv('VITE_LOCAL_DEMO_GATEWAY_PORT', '18787')
     vi.stubEnv('VITE_DEMO_RPC_URL', 'https://hosted-demo.example')
     vi.stubEnv('VITE_BASE_RPC_URL', 'https://base.example')
   })
@@ -25,7 +24,7 @@ describe('one localhost app with two signing environments', () => {
 
   it.each(['localhost', '127.0.0.1', '[::1]'])('defaults %s to the local fork', async host => {
     const { env, contracts } = await openPage(host)
-    const rpc = 'http://127.0.0.1:18787'
+    const rpc = `http://${host}:5173/__demo`
     expect(env.getRuntimeEnvironment()).toMatchObject({
       mode: 'demo', rpcUrl: rpc, manifestUrl: rpc + '/manifest', faucetUrl: rpc + '/fund', explorerUrl: '',
     })

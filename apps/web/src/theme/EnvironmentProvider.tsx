@@ -11,7 +11,6 @@ import { useQueryClient } from '@tanstack/react-query'
 import { isHex, type Address, type Hex, type WalletClient } from 'viem'
 import { generatePrivateKey } from 'viem/accounts'
 import {
-  FaucetCooldownError,
   createDemoWalletClient,
   fetchDemoManifest,
   getDemoExplorerBaseUrl,
@@ -67,13 +66,14 @@ export interface EnvironmentContextValue {
   demoAccountAddress: Address | undefined
   demoWalletClient: WalletClient | undefined
   funding: boolean
+  clearFundingStatus: () => void
   fundError: string | null
   fundResult: FundSandboxResponse | null
-  cooldownSeconds: number
-  enableDemoWallet: (autoFund?: boolean) => Promise<void>
+  widgetOpen: boolean
+  setWidgetOpen: (open: boolean) => void
   disableDemoWallet: () => void
-  resetDemoWallet: () => Promise<void>
-  fundWallet: (targetAddress?: Address) => Promise<FundSandboxResponse | null>
+  resetDemoWallet: () => void
+  fundWallet: (tokenAddress: Address, amount: string) => Promise<FundSandboxResponse | null>
   refreshManifest: () => Promise<void>
 }
 
@@ -91,10 +91,10 @@ export function EnvironmentProvider({ children }: { children: ReactNode }) {
 
   const [demoPrivateKey, setDemoPrivateKey] = useState<Hex | null>(() => loadStoredDemoKey())
 
+  const [widgetOpen, setWidgetOpen] = useState(false)
   const [funding, setFunding] = useState(false)
   const [fundError, setFundError] = useState<string | null>(null)
   const [fundResult, setFundResult] = useState<FundSandboxResponse | null>(null)
-  const [cooldownSeconds, setCooldownSeconds] = useState(0)
 
   const demoWalletPair = useMemo(() => {
     if (mode !== 'demo' || !demoPrivateKey) return null
@@ -119,82 +119,47 @@ export function EnvironmentProvider({ children }: { children: ReactNode }) {
     return () => controller.abort()
   }, [mode, manifestEpoch, queryClient])
 
-  useEffect(() => {
-    if (cooldownSeconds <= 0) return
-    const timer = window.setInterval(() => {
-      setCooldownSeconds((prev) => (prev <= 1 ? 0 : prev - 1))
-    }, 1000)
-    return () => window.clearInterval(timer)
-  }, [cooldownSeconds])
+  const clearFundingStatus = useCallback(() => {
+    setFundError(null)
+    setFundResult(null)
+  }, [])
+
+  const resetDemoWallet = useCallback(() => {
+    const key = generatePrivateKey()
+    saveDemoKey(key)
+    setDemoPrivateKey(key)
+    clearFundingStatus()
+    void queryClient.invalidateQueries()
+    return createDemoWalletClient(key).address
+  }, [clearFundingStatus, queryClient])
 
   const fundWallet = useCallback(
-    async (targetAddress?: Address): Promise<FundSandboxResponse | null> => {
-      const recipient = targetAddress ?? demoWalletPair?.address
-      if (!recipient) {
-        setFundError('Activate the demo wallet first.')
-        return null
-      }
+    async (tokenAddress: Address, amount: string): Promise<FundSandboxResponse | null> => {
+      if (mode !== 'demo' || !manifest?.faucetTokens?.length || funding) return null
+      const recipient = demoWalletPair?.address ?? resetDemoWallet()
       setFunding(true)
-      setFundResult(null)
-      setFundError(null)
+      clearFundingStatus()
       try {
-        const res = await requestDemoFunds(recipient)
+        const res = await requestDemoFunds(recipient, tokenAddress, amount)
         setFundResult(res)
-        setCooldownSeconds(60)
         void queryClient.invalidateQueries()
         return res
       } catch (err: unknown) {
-        if (err instanceof FaucetCooldownError) {
-          setCooldownSeconds(err.retryAfterSeconds)
-          return null
-        }
         setFundError(err instanceof Error ? err.message : 'Demo faucet request failed.')
         return null
       } finally {
         setFunding(false)
       }
     },
-    [demoWalletPair?.address, queryClient],
-  )
-
-  const enableDemoWallet = useCallback(
-    async (autoFund = true) => {
-      let pk = demoPrivateKey
-      let createdFresh = false
-      if (!pk) {
-        pk = generatePrivateKey()
-        createdFresh = true
-      }
-      saveDemoKey(pk)
-      setDemoPrivateKey(pk)
-      const { address } = createDemoWalletClient(pk)
-      void queryClient.invalidateQueries()
-      if (autoFund && createdFresh) {
-        await fundWallet(address)
-      }
-    },
-    [demoPrivateKey, fundWallet, queryClient],
+    [mode, manifest, funding, clearFundingStatus, demoWalletPair?.address, resetDemoWallet, queryClient],
   )
 
   const disableDemoWallet = useCallback(() => {
     saveDemoKey(null)
     setDemoPrivateKey(null)
-    setFundError(null)
-    setFundResult(null)
+    clearFundingStatus()
     void queryClient.invalidateQueries()
-  }, [queryClient])
-
-  const resetDemoWallet = useCallback(async () => {
-    const freshPk = generatePrivateKey()
-    saveDemoKey(freshPk)
-    setDemoPrivateKey(freshPk)
-    setFundError(null)
-    setFundResult(null)
-    setCooldownSeconds(0)
-    const { address } = createDemoWalletClient(freshPk)
-    void queryClient.invalidateQueries()
-    await fundWallet(address)
-  }, [fundWallet, queryClient])
+  }, [clearFundingStatus, queryClient])
 
   const refreshManifest = useCallback(async () => {
     if (mode !== 'demo') return
@@ -215,10 +180,11 @@ export function EnvironmentProvider({ children }: { children: ReactNode }) {
       demoAccountAddress: demoWalletPair?.address,
       demoWalletClient: demoWalletPair?.wallet,
       funding,
+      clearFundingStatus,
       fundError,
       fundResult,
-      cooldownSeconds,
-      enableDemoWallet,
+      widgetOpen,
+      setWidgetOpen,
       disableDemoWallet,
       resetDemoWallet,
       fundWallet,
@@ -232,10 +198,11 @@ export function EnvironmentProvider({ children }: { children: ReactNode }) {
       manifestLoading,
       demoWalletPair,
       funding,
+      clearFundingStatus,
       fundError,
       fundResult,
-      cooldownSeconds,
-      enableDemoWallet,
+      widgetOpen,
+      setWidgetOpen,
       disableDemoWallet,
       resetDemoWallet,
       fundWallet,
