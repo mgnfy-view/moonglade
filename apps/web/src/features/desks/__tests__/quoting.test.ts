@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { zeroAddress, type Address, type Hex } from 'viem'
 import { ORACLE_PRICE_SCALE, WAD } from '../../../lib/contracts'
-import { aggregateMakerExposure, estimatedClaim, validateDeskTrade } from '../quoting'
+import { aggregateMakerExposure, borrowingCapacity, estimatedClaim, validateDeskTrade } from '../quoting'
 import type { DeskQuote, DeskSnapshot } from '../types'
 
 const MAKER: Address = '0x51eb000000000000000000000000000000005282'
@@ -182,4 +182,19 @@ it('values notes using current backing and rounds down to the loan token unit', 
   expect(estimatedClaim(snap, 1_000_001n)).toBe(900_000n)
   snap.noteState.payout = 0n
   expect(estimatedClaim(snap, 1_000_001n)).toBe(0n)
+})
+
+it('counts each collateral once, applies individual LLTVs and rejects missing prices', () => {
+  const snap = makeSnapshot()
+  const first = { index: 0, token: snap.collateralToken, oracle: zeroAddress, liquidationCursor: 0n,
+    oraclePrice: ORACLE_PRICE_SCALE, lltv: WAD / 2n }
+  snap.collateralOptions = [first, { ...first, index: 1, oraclePrice: snap.oraclePrice, lltv: snap.lltv }]
+  snap.selectedCollateralIndex = 1
+  snap.user.allCollaterals = [3_000_001n, WAD]
+  snap.user.postedCollateral = WAD
+  expect(borrowingCapacity(snap, WAD)).toBe(3_441_500_000n)
+  first.oraclePrice = 0n
+  expect(validateDeskTrade(snap, makeQuote(), 'borrow', WAD)).toContain('oracle')
+  snap.user.allCollaterals[0] = 0n
+  expect(validateDeskTrade(snap, makeQuote(), 'borrow', WAD)).toBeNull()
 })

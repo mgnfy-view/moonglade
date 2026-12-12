@@ -15,6 +15,19 @@ import { encodeSwapOrder } from '../../lib/curve'
 import { buildTakerTraits } from '../../lib/traits'
 import type { DeskQuote, DeskSnapshot, SharedMakerExposure } from './types'
 
+// Midnight floors each collateral's loan value and LLTV separately before summing.
+export function borrowingCapacity(snapshot: DeskSnapshot, additional: bigint): bigint {
+  const value = (amount: bigint, price: bigint, lltv: bigint) =>
+    ((amount * price / ORACLE_PRICE_SCALE) * lltv) / WAD
+  let capacity = value(snapshot.user.postedCollateral + additional, snapshot.oraclePrice, snapshot.lltv)
+  for (const option of snapshot.collateralOptions) {
+    if (option.index === snapshot.selectedCollateralIndex) continue
+    const balance = snapshot.user.allCollaterals[option.index] ?? 0n
+    if (balance > 0n) capacity += value(balance, option.oraclePrice, option.lltv)
+  }
+  return capacity
+}
+
 export async function quoteDeskSwap(
   snapshot: DeskSnapshot,
   account: Address,
@@ -76,10 +89,7 @@ export async function quoteDeskSwap(
   }
 
   const newDebt = borrowUnits > snapshot.user.credit ? borrowUnits - snapshot.user.credit : 0n
-  const capacity =
-    (((snapshot.user.postedCollateral * snapshot.oraclePrice) / ORACLE_PRICE_SCALE) *
-      snapshot.lltv) /
-    WAD
+  const capacity = borrowingCapacity(snapshot, 0n)
 
   return {
     amountIn,
@@ -128,14 +138,11 @@ export function validateDeskTrade(
     if (snapshot.user.postedCollateral + collateralAmount > MAX_UINT128) {
       return 'Collateral exceeds the protocol limit.'
     }
-    if (snapshot.oraclePrice <= 0n) {
+    if (snapshot.oraclePrice <= 0n || snapshot.collateralOptions.some(option =>
+      snapshot.user.allCollaterals[option.index] > 0n && option.oraclePrice <= 0n)) {
       return 'The collateral oracle is unavailable.'
     }
-    const capacity =
-      ((((snapshot.user.postedCollateral + collateralAmount) * snapshot.oraclePrice) /
-        ORACLE_PRICE_SCALE) *
-        snapshot.lltv) /
-      WAD
+    const capacity = borrowingCapacity(snapshot, collateralAmount)
     if (quote.projectedDebt * BPS > capacity * 9000n) {
       return `Add more ${snapshot.collateralToken.symbol} or borrow less. Keep at least 10% collateral headroom.`
     }

@@ -6,6 +6,7 @@ import {
   remainingBorrowCollateral, useBorrowRecovery, verifyBorrowReceipts, walletRejected, withBorrowLock, writeBorrowRecovery,
   type BorrowRecovery,
 } from '../features/desks/borrowRecovery'
+import { borrowingCapacity } from '../features/desks/quoting'
 import { useActiveWallet } from './useActiveWallet'
 import type { ReceiptPayload } from '../components/shared/TxReceiptModal'
 import { erc20Abi, midnightAbi, noteAbi, routerAbi } from '../lib/abis'
@@ -14,9 +15,7 @@ import { queryKeys } from '../lib/queryKeys'
 import {
   CHAIN,
   CONTRACTS,
-  ORACLE_PRICE_SCALE,
   QUOTE_FRESHNESS_MS,
-  WAD,
   type TradeMode,
 } from '../lib/contracts'
 import { formatTokenAmount, parseAmount } from '../lib/curve'
@@ -41,12 +40,14 @@ export function useDeskTrade({
   mode,
   amount: enteredAmount,
   collateralAmount: enteredCollateral,
+  collateralIndex,
   slippageBps: enteredSlippage,
 }: {
   hookAddress: Address
   mode: TradeMode
   amount: string
   collateralAmount: string
+  collateralIndex?: number
   slippageBps: number
 }) {
   const { address, chainId, isConnected, wallet, switchChainAsync } = useActiveWallet()
@@ -67,12 +68,14 @@ export function useDeskTrade({
     ? borrowRecoveryKey(environment, chainId, address, hookAddress) : null
   const { recovery, storageError } = useBorrowRecovery(recoveryKey)
   const intent = mode === 'borrow' ? recovery?.intent : undefined
+  // Persisting the first approval must not change the index or invalidate the running trade.
+  const selectedIndex = mode === 'borrow' ? intent?.collateralIndex ?? collateralIndex ?? 0 : undefined
   const amount = intent?.amount ?? enteredAmount
   const collateralAmount = intent?.collateralAmount ?? enteredCollateral
   const slippageBps = intent?.slippageBps ?? enteredSlippage
 
   const lock = useRef(false)
-  const context = `${environment}:${hookAddress}:${address ?? ''}:${chainId ?? ''}:${mode}:${amount}:${collateralAmount}:${slippageBps}`
+  const context = `${environment}:${hookAddress}:${address ?? ''}:${chainId ?? ''}:${mode}:${selectedIndex}:${amount}:${collateralAmount}:${slippageBps}`
   const [prevContext, setPrevContext] = useState(context)
   if (prevContext !== context) {
     setPrevContext(context)
@@ -99,8 +102,8 @@ export function useDeskTrade({
   }, [])
 
   const snapshotQuery = useQuery({
-    queryKey: queryKeys.desks.detail(hookAddress, address),
-    queryFn: () => loadDeskSnapshot(hookAddress, address),
+    queryKey: [...queryKeys.desks.detail(hookAddress, address), selectedIndex ?? 'default'],
+    queryFn: () => loadDeskSnapshot(hookAddress, address, undefined, selectedIndex),
     enabled: !busy,
     staleTime: 10_000,
     refetchInterval: 15_000,
@@ -134,7 +137,7 @@ export function useDeskTrade({
   const quoteAccount = address ?? ('0x000000000000000000000000000000000000dEaD' as Address)
 
   const quoteQuery = useQuery({
-    queryKey: queryKeys.desks.quote(
+    queryKey: [...queryKeys.desks.quote(
       hookAddress,
       snapshot?.strategyHash,
       quoteAccount,
@@ -142,7 +145,7 @@ export function useDeskTrade({
       parsedAmount,
       slippageBps,
       snapshot?.blockNumber,
-    ),
+    ), selectedIndex ?? 'default'],
     queryFn: () => quoteDeskSwap(snapshot!, quoteAccount, mode, parsedAmount, slippageBps),
     enabled:
       !!snapshot &&
@@ -164,8 +167,12 @@ export function useDeskTrade({
     intent.strategyHash !== snapshot.strategyHash || intent.marketId !== snapshot.marketId ||
     intent.collateralIndex !== snapshot.selectedCollateralIndex
   ) ? 'The desk changed since this borrow began. End the saved borrow and review new terms.' : null
+  // During setup the journal can reflect a deposit before the snapshot does.
+  const reviewingTrade = !busy && !receiptModal && !(mode === 'borrow' && recovery?.confirmed.swap)
   const tradeError =
-    snapshot && quote && isConnected ? validateDeskTrade(snapshot, quote, mode, collateralToSupply) : null
+    snapshot && quote && isConnected && reviewingTrade
+      ? validateDeskTrade(snapshot, quote, mode, collateralToSupply)
+      : null
 
   const error =
     actionError ||
@@ -265,7 +272,7 @@ export function useDeskTrade({
     !!wallet &&
     !!snapshot &&
     !!quote &&
-    !busy &&
+    reviewingTrade &&
     !error &&
     !quoteQuery.isFetching &&
     !(mode === 'borrow' && (recovery?.pending || recovery?.confirmed.swap))
@@ -389,7 +396,11 @@ export function useDeskTrade({
 
     const reloadCheckedSnapshot = async () => {
       assertSameContext()
-      const current = await loadDeskSnapshot(hookAddress, account)
+      const current = await loadDeskSnapshot(hookAddress, account, undefined, selectedIndex)
+      if (current.marketId !== snapshot.marketId ||
+          !isAddressEqual(current.collateralToken.address, snapshot.collateralToken.address)) {
+        throw new Error('Market or collateral changed. Review a new quote.')
+      }
       if (isAddressEqual(account, current.order.maker)) {
         throw new Error('This wallet operates the desk. Use a separate wallet to trade with it.')
       }
@@ -440,9 +451,7 @@ export function useDeskTrade({
     }
 
     try {
-      if (Date.now() - approvedQuote.createdAt > QUOTE_FRESHNESS_MS) {
-        throw new Error('Quote expired. Refresh before proceeding.')
-      }
+      assertFreshQuote(approvedQuote)
 
       if (mode === 'borrow' && recoveryKey) {
         // Re-read inside the cross-tab lock before trusting the quote the user approved.
@@ -673,17 +682,20 @@ export function useDeskTrade({
       setStatus('')
     },
     risk:
-      snapshot && quote
+      snapshot && quote && reviewingTrade
         ? {
             payoutPerShare: snapshot.noteState.payout,
             projectedDebt: quote.projectedDebt,
-            capacity:
-              ((((snapshot.user.postedCollateral + collateralToSupply) * snapshot.oraclePrice) /
-                ORACLE_PRICE_SCALE) *
-                snapshot.lltv) /
-              WAD,
+            capacity: borrowingCapacity(snapshot, collateralToSupply),
           }
         : undefined,
+  }
+}
+
+// Recheck the wall clock when execution starts, including time spent waiting for a wallet lock.
+function assertFreshQuote(quote: DeskQuote) {
+  if (Date.now() - quote.createdAt > QUOTE_FRESHNESS_MS) {
+    throw new Error('Quote expired. Refresh before proceeding.')
   }
 }
 
