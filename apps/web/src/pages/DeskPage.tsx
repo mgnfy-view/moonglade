@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { type Address } from 'viem'
 import { StatusBadge } from '../components/shared/StatusBadge'
@@ -55,6 +55,22 @@ export function DeskPage() {
     slippageBps,
   })
 
+  // Once persisted, the journal owns these inputs. Closing it (including from another tab)
+  // must never reveal an older amount underneath the recovered form.
+  if (tab === 'borrow' && trade.recovery && (amount || collateralAmount)) {
+    setAmount('')
+    setCollateralAmount('')
+  }
+
+  const hasSavedBorrow = tab === 'borrow' && !!trade.recovery
+  useEffect(() => {
+    if (hasSavedBorrow && searchParams.has('amount')) {
+      const updated = new URLSearchParams(searchParams)
+      updated.delete('amount')
+      setSearchParams(updated, { replace: true })
+    }
+  }, [hasSavedBorrow, searchParams, setSearchParams])
+
   const snap = trade.snapshot
   const noteAddress = snap?.noteAddress ?? '0x0000000000000000000000000000000000000000'
 
@@ -107,6 +123,12 @@ export function DeskPage() {
         </div>
       </div>
 
+      {trade.recovery && tab !== 'borrow' && (
+        <button type="button" className="swiss-btn-secondary mb-4" onClick={() => handleSelectTab('borrow')}>
+          Review saved borrow
+        </button>
+      )}
+
       <section className="border border-hairline bg-surface">
         <Tabs value={tab} onValueChange={(value) => handleSelectTab(value as DeskTab)}>
           <TabsList aria-label="Desk action mode" className="grid-cols-4">
@@ -121,11 +143,11 @@ export function DeskPage() {
               <DeskTradeForm
                 trade={trade}
                 tradeMode={tradeMode}
-                amount={amount}
+                amount={tab === 'borrow' ? trade.recovery?.intent.amount ?? amount : amount}
                 onAmountChange={setAmount}
-                collateralAmount={collateralAmount}
+                collateralAmount={tab === 'borrow' ? trade.recovery?.intent.collateralAmount ?? collateralAmount : collateralAmount}
                 onCollateralAmountChange={setCollateralAmount}
-                slippageBps={slippageBps}
+                slippageBps={tab === 'borrow' ? trade.recovery?.intent.slippageBps ?? slippageBps : slippageBps}
                 onSlippageChange={setSlippageBps}
                 nowSec={nowSec}
                 ltvPct={ltvPct}
@@ -156,6 +178,7 @@ export function DeskPage() {
           if (trade.receiptModal) {
             setAmount('')
             setCollateralAmount('')
+            if (trade.recovery?.confirmed.swap === trade.receiptModal.hash) void trade.resolveBorrow('end')
           }
           if (redeem.receiptModal) {
             setRedeemShares('')

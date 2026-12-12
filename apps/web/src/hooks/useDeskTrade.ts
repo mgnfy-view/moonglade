@@ -1,10 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { decodeEventLog, isAddressEqual, parseAbi, type Address, type Hex } from 'viem'
+import { decodeEventLog, encodeFunctionData, isAddressEqual, parseAbi, type Address, type Hex } from 'viem'
+import {
+  borrowRecoveryKey, checkHashlessRejection, confirmBorrowStep, readBorrowRecovery, reconcileBorrow,
+  remainingBorrowCollateral, useBorrowRecovery, verifyBorrowReceipts, walletRejected, withBorrowLock, writeBorrowRecovery,
+  type BorrowRecovery,
+} from '../features/desks/borrowRecovery'
 import { useActiveWallet } from './useActiveWallet'
 import type { ReceiptPayload } from '../components/shared/TxReceiptModal'
 import { erc20Abi, midnightAbi, noteAbi, routerAbi } from '../lib/abis'
-import { publicClient } from '../lib/client'
+import { getPublicClient, publicClient } from '../lib/client'
 import { queryKeys } from '../lib/queryKeys'
 import {
   CHAIN,
@@ -25,7 +30,7 @@ import {
 import { getRuntimeEnvironment } from '../lib/environment'
 import { friendlyError } from '../lib/errors'
 import { buildTakerTraits } from '../lib/traits'
-import { sendContractTx, type ContractWriteSpec, type TxStepItem } from '../lib/tx'
+import { sendContractTx, TransactionReplacedError, type ContractWriteSpec, type TxStepItem } from '../lib/tx'
 
 const SWAP_EVENTS = parseAbi([
   'event Swapped(bytes32 orderHash, address maker, address taker, address tokenIn, address tokenOut, uint256 amountIn, uint256 amountOut)',
@@ -34,9 +39,9 @@ const SWAP_EVENTS = parseAbi([
 export function useDeskTrade({
   hookAddress,
   mode,
-  amount,
-  collateralAmount,
-  slippageBps,
+  amount: enteredAmount,
+  collateralAmount: enteredCollateral,
+  slippageBps: enteredSlippage,
 }: {
   hookAddress: Address
   mode: TradeMode
@@ -57,8 +62,17 @@ export function useDeskTrade({
   const [receiptModal, setReceiptModal] = useState<ReceiptPayload | null>(null)
   const [now, setNow] = useState(() => Date.now())
 
+  const environment = getRuntimeEnvironment().scopeKey
+  const recoveryKey = address && chainId === CHAIN.id
+    ? borrowRecoveryKey(environment, chainId, address, hookAddress) : null
+  const { recovery, storageError } = useBorrowRecovery(recoveryKey)
+  const intent = mode === 'borrow' ? recovery?.intent : undefined
+  const amount = intent?.amount ?? enteredAmount
+  const collateralAmount = intent?.collateralAmount ?? enteredCollateral
+  const slippageBps = intent?.slippageBps ?? enteredSlippage
+
   const lock = useRef(false)
-  const context = `${hookAddress}:${address ?? ''}:${chainId ?? ''}:${mode}:${amount}:${collateralAmount}:${slippageBps}`
+  const context = `${environment}:${hookAddress}:${address ?? ''}:${chainId ?? ''}:${mode}:${amount}:${collateralAmount}:${slippageBps}`
   const [prevContext, setPrevContext] = useState(context)
   if (prevContext !== context) {
     setPrevContext(context)
@@ -74,7 +88,8 @@ export function useDeskTrade({
   const latestContext = useRef(context)
   useEffect(() => {
     latestContext.current = context
-  })
+    return () => { latestContext.current = '' }
+  }, [context])
 
   const isWrongChain = isConnected && chainId !== CHAIN.id
 
@@ -144,11 +159,17 @@ export function useDeskTrade({
   const quote = quoteQuery.data
   const stale = !!snapshot && now - snapshot.loadedAt > QUOTE_FRESHNESS_MS
   const staleQuote = !!quote && now - quote.createdAt > QUOTE_FRESHNESS_MS
+  const collateralToSupply = mode === 'borrow' ? remainingBorrowCollateral(recovery, parsedCollateral) : 0n
+  const recoveryError = intent && snapshot && (
+    intent.strategyHash !== snapshot.strategyHash || intent.marketId !== snapshot.marketId ||
+    intent.collateralIndex !== snapshot.selectedCollateralIndex
+  ) ? 'The desk changed since this borrow began. End the saved borrow and review new terms.' : null
   const tradeError =
-    snapshot && quote && isConnected ? validateDeskTrade(snapshot, quote, mode, parsedCollateral) : null
+    snapshot && quote && isConnected ? validateDeskTrade(snapshot, quote, mode, collateralToSupply) : null
 
   const error =
     actionError ||
+    (mode === 'borrow' && (storageError || recoveryError)) ||
     makerError ||
     inputError ||
     (snapshotQuery.error ? friendlyError(snapshotQuery.error) : null) ||
@@ -164,7 +185,7 @@ export function useDeskTrade({
       detail,
       done: alreadyDone || (busy && completedIds.includes(id)),
       active: busy && activeStepId === id,
-      txHash: stepHashes[id],
+      txHash: stepHashes[id] ?? (mode === 'borrow' ? recovery?.confirmed[id] : undefined),
     })
   }
 
@@ -186,12 +207,12 @@ export function useDeskTrade({
         pushStep(
           'approve-collateral',
           `Approve ${collSym} to Midnight`,
-          snapshot.user.collateralToMidnightAllowance >= parsedCollateral,
+          snapshot.user.collateralToMidnightAllowance >= collateralToSupply,
         )
         pushStep(
           'supply-collateral',
           `Supply ${formatTokenAmount(parsedCollateral, collateralDecimals, 6)} ${collSym}`,
-          false,
+          collateralToSupply === 0n,
           'Deposited on your own Morpho Midnight account.',
         )
       }
@@ -247,7 +268,8 @@ export function useDeskTrade({
     !!quote &&
     !busy &&
     !error &&
-    !quoteQuery.isFetching
+    !quoteQuery.isFetching &&
+    !(mode === 'borrow' && (recovery?.pending || recovery?.confirmed.swap))
 
   const refresh = () => {
     setActionError(null)
@@ -257,7 +279,48 @@ export function useDeskTrade({
     }
   }
 
+  async function resolveBorrow(action: 'check' | 'end' | 'rejected', hash?: Hex) {
+    if (!recoveryKey || !address || lock.current) return
+    lock.current = true
+    setBusy(true)
+    setActionError(null)
+    try {
+      await withBorrowLock(recoveryKey, async () => {
+        const saved = readBorrowRecovery(recoveryKey)
+        if (!saved) return
+        if (JSON.stringify(saved) !== JSON.stringify(recovery)) {
+          throw new Error('Saved borrow progress changed. Check the latest wallet request.')
+        }
+        const client = getPublicClient()
+        if (action === 'rejected') {
+          await checkHashlessRejection(saved, address, client)
+          await verifyBorrowReceipts(saved, client)
+        }
+        const resolved = action === 'rejected' ? saved : await reconcileBorrow(saved, address, client, hash)
+        await snapshotQuery.refetch({ throwOnError: true })
+        writeBorrowRecovery(recoveryKey, action === 'check' ? resolved : null)
+        setStatus(action !== 'check' ? 'Saved borrow closed. Confirmed transactions remain on chain.'
+          : resolved.confirmed.swap ? 'Borrow confirmed.' : 'Review the current quote to continue.')
+      })
+    } catch (failure) {
+      setActionError(friendlyError(failure))
+    } finally {
+      lock.current = false
+      setBusy(false)
+    }
+  }
+
   async function execute(): Promise<void> {
+    if (mode !== 'borrow') return executeTrade()
+    if (!recoveryKey) return
+    try {
+      await withBorrowLock(recoveryKey, executeTrade)
+    } catch (failure) {
+      setActionError(friendlyError(failure))
+    }
+  }
+
+  async function executeTrade(): Promise<void> {
     if (lock.current || !canSubmit || !wallet || !address || !snapshot || !quote) return
     lock.current = true
     setBusy(true)
@@ -272,10 +335,16 @@ export function useDeskTrade({
     const approvedQuote = quote
     const originalOrder = snapshot.order
     const inputAmount = parsedAmount
-    const collateral = parsedCollateral
+    const collateral = collateralToSupply
+    let journal: BorrowRecovery | null = null
+    const save = (record: BorrowRecovery) => {
+      if (!recoveryKey) throw new Error('Wallet changed before recording borrow progress.')
+      writeBorrowRecovery(recoveryKey, record)
+      journal = record
+    }
 
     const assertSameContext = () => {
-      if (latestContext.current !== executionContext) {
+      if (latestContext.current !== executionContext || getRuntimeEnvironment().scopeKey !== environment) {
         throw new Error('Wallet, network, or trade inputs changed. Review a new quote before continuing.')
       }
     }
@@ -283,6 +352,7 @@ export function useDeskTrade({
     const runStep = async (id: string, label: string, call: ContractWriteSpec) => {
       assertSameContext()
       setActiveStepId(id)
+      const beforeBlock = journal ? await publicClient.getBlockNumber({ cacheTime: 0 }) : 0n
       const receipt = await sendContractTx({
         wallet,
         account,
@@ -291,13 +361,28 @@ export function useDeskTrade({
         onStatus: (msg) => {
           if (latestContext.current === executionContext) setStatus(msg)
         },
+        onSigning: () => {
+          assertSameContext()
+          if (journal) {
+            save({ ...journal, pending: {
+              id, to: call.address, data: encodeFunctionData(call), afterBlock: String(beforeBlock),
+            } })
+          }
+        },
         onHash: (hash) => {
+          if (journal?.pending) save({ ...journal, pending: { ...journal.pending, hash } })
           if (latestContext.current === executionContext) {
             setTxHash(hash)
             setStepHashes((prev) => ({ ...prev, [id]: hash }))
           }
         },
+      }).catch((failure: unknown) => {
+        if (journal?.pending && (
+          (!journal.pending.hash && walletRejected(failure)) || failure instanceof TransactionReplacedError
+        )) save({ intent: journal.intent, confirmed: journal.confirmed })
+        throw failure
       })
+      if (journal) save(confirmBorrowStep(journal, receipt.transactionHash))
       assertSameContext()
       setCompletedIds((prev) => [...prev, id])
       return receipt
@@ -360,8 +445,23 @@ export function useDeskTrade({
         throw new Error('Quote expired. Refresh before proceeding.')
       }
 
+      if (mode === 'borrow' && recoveryKey) {
+        // Re-read inside the cross-tab lock before trusting the quote the user approved.
+        const saved = readBorrowRecovery(recoveryKey)
+        if (JSON.stringify(saved) !== JSON.stringify(recovery) || saved?.pending || saved?.confirmed.swap) {
+          throw new Error('Saved borrow progress changed. Review the latest state before continuing.')
+        }
+        if (saved) await verifyBorrowReceipts(saved, getPublicClient())
+        journal = saved ?? {
+          intent: {
+            amount, collateralAmount, slippageBps, strategyHash: snapshot.strategyHash,
+            marketId: snapshot.marketId, collateralIndex: snapshot.selectedCollateralIndex,
+          }, confirmed: {},
+        }
+      }
       let current = await reloadCheckedSnapshot()
       await assertQuoteBounds(current, collateral)
+      if (journal) save(journal)
 
       if (mode !== 'lend' && current.user.hookAuthorized) {
         await runStep('revoke-hook', 'Revoke blanket hook authority', {
@@ -400,12 +500,15 @@ export function useDeskTrade({
             args: [CONTRACTS.ratifier, true, account],
           })
         }
-        await runStep('approve-mint', 'Approve expiring borrow budget', {
-          address: current.noteAddress,
-          abi: noteAbi,
-          functionName: 'approveMint',
-          args: [current.hookAddress, approvedQuote.borrowUnits, Number(approvedQuote.deadline)],
-        })
+        if (current.user.mintAllowance[0] !== approvedQuote.borrowUnits ||
+            BigInt(current.user.mintAllowance[1]) !== approvedQuote.deadline) {
+          await runStep('approve-mint', 'Approve expiring borrow budget', {
+            address: current.noteAddress,
+            abi: noteAbi,
+            functionName: 'approveMint',
+            args: [current.hookAddress, approvedQuote.borrowUnits, Number(approvedQuote.deadline)],
+          })
+        }
       } else if (mode !== 'lend' && current.user.mintAllowance[0] > 0n) {
         await runStep('revoke-mint', 'Clear unused borrow budget', {
           address: current.noteAddress,
@@ -552,6 +655,9 @@ export function useDeskTrade({
     snapshot,
     quote,
     steps,
+    recovery,
+    resolveBorrow,
+    collateralToSupply,
     actionLabel,
     canSubmit,
     busy,
@@ -573,7 +679,7 @@ export function useDeskTrade({
             payoutPerShare: snapshot.noteState.payout,
             projectedDebt: quote.projectedDebt,
             capacity:
-              ((((snapshot.user.postedCollateral + parsedCollateral) * snapshot.oraclePrice) /
+              ((((snapshot.user.postedCollateral + collateralToSupply) * snapshot.oraclePrice) /
                 ORACLE_PRICE_SCALE) *
                 snapshot.lltv) /
               WAD,

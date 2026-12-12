@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { formatUnits } from 'viem'
+import { formatUnits, type Hex } from 'viem'
 import { TokenIcon } from '../../../components/shared/TokenIcon'
 import { TxStepper } from '../../../components/shared/TxStepper'
 import { WalletSlot } from '../../../components/shared/WalletSlot'
@@ -7,7 +7,7 @@ import { CollapsibleSection } from '../../../components/ui/CollapsibleSection'
 import { ConfirmActionDialog } from '../../../components/ui/ConfirmActionDialog'
 import { PanelSkeleton } from '../../../components/ui/Skeleton'
 import type { useDeskTrade } from '../../../hooks/useDeskTrade'
-import { explorerAddressUrl, type TradeMode } from '../../../lib/contracts'
+import { explorerAddressUrl, explorerTxUrl, LOCAL_FORK, type TradeMode } from '../../../lib/contracts'
 import { formatCountdown, formatDateUtc, formatTokenAmount, shortAddress } from '../../../lib/curve'
 import { executionApr } from '../../../lib/desks'
 
@@ -38,6 +38,8 @@ export function DeskTradeForm({
 }) {
   const [detailsOpen, setDetailsOpen] = useState(false)
   const [confirmBorrowOpen, setConfirmBorrowOpen] = useState(false)
+  const [walletHash, setWalletHash] = useState('')
+  const recovery = tradeMode === 'borrow' ? trade.recovery : null
   const snap = trade.snapshot
 
   const tradeMaxBalance = useMemo(() => {
@@ -70,6 +72,13 @@ export function DeskTradeForm({
     onCollateralAmountChange(formatUnits(snap.user.collateralBalance, snap.collateralToken.decimals))
   }
 
+  function endBorrow(action: 'end' | 'rejected') {
+    onAmountChange('')
+    onCollateralAmountChange('')
+    setWalletHash('')
+    void trade.resolveBorrow(action)
+  }
+
   function handlePrimaryClick() {
     if (tradeMode === 'borrow') {
       setConfirmBorrowOpen(true)
@@ -84,6 +93,49 @@ export function DeskTradeForm({
 
   return (
     <div>
+      {recovery && !trade.busy && (
+        <div className="space-y-3 border-b border-hairline p-6 text-[13px] sm:px-7">
+          <p className="font-medium">{recovery.confirmed.swap ? 'Borrow confirmed' : 'Saved borrow'}</p>
+          {Object.entries(recovery.confirmed).map(([id, hash]) => (
+            <p key={id} className="break-all">
+              {id.replaceAll('-', ' ')} confirmed · {LOCAL_FORK ? <code>{hash}</code> : (
+                <a href={explorerTxUrl(hash)} target="_blank" rel="noreferrer" className="text-link">View transaction ↗</a>
+              )}
+            </p>
+          ))}
+          {recovery.pending ? (
+            <>
+              <p>Check the receipt for {recovery.pending.id.replaceAll('-', ' ')} before continuing.</p>
+              {recovery.pending.hash && <p className="break-all font-mono text-xs">{recovery.pending.hash}</p>}
+              <label className="block">
+                {recovery.pending.hash ? 'Replacement hash, if replaced' : 'Transaction hash from wallet activity'}
+                <input type="text" value={walletHash} onChange={(e) => setWalletHash(e.target.value.trim())}
+                  placeholder="0x…" className="mt-1 block w-full border border-hairline bg-canvas p-2 font-mono" />
+              </label>
+              <button type="button" className="swiss-btn-secondary px-3 py-1.5"
+                onClick={() => void trade.resolveBorrow('check', walletHash ? walletHash as Hex : undefined)}>
+                Check receipt
+              </button>
+              {!recovery.pending.hash && (
+                <div className="space-y-2">
+                  <p>If you rejected this request in your wallet and wallet activity shows no submission, you can close this borrow.</p>
+                  <button type="button" className="swiss-btn-secondary px-3 py-1.5" onClick={() => endBorrow('rejected')}>
+                    I rejected the request. Close this borrow
+                  </button>
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              {!recovery.confirmed.swap && <p>Review the current quote to continue. Confirmed collateral stays in your Midnight position.</p>}
+              <button type="button" className="swiss-btn-secondary px-3 py-1.5"
+                onClick={() => endBorrow('end')}>
+                {recovery.confirmed.swap ? 'Done' : 'End saved borrow'}
+              </button>
+            </>
+          )}
+        </div>
+      )}
       <div className="p-6 sm:p-7">
         <div className="flex items-center justify-between gap-2 text-[12px] text-ink-muted">
           <label htmlFor="trade-amount" className="font-medium text-ink">
@@ -111,6 +163,7 @@ export function DeskTradeForm({
             type="text"
             inputMode="decimal"
             autoComplete="off"
+            disabled={trade.busy || !!recovery}
             value={amount}
             onChange={(e) => onAmountChange(e.target.value)}
             placeholder="0.00"
@@ -150,7 +203,7 @@ export function DeskTradeForm({
           <div className="mt-6 border-t border-hairline pt-5">
             <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-ink-muted">
               <label htmlFor="collateral-amount" className="font-medium text-ink">
-                Add {snap.collateralToken.symbol} collateral (optional if already funded)
+                {recovery?.confirmed['supply-collateral'] ? 'Already supplied' : 'Add'} {snap.collateralToken.symbol} collateral
               </label>
               <div className="flex items-center gap-2 tabular-nums">
                 <span>
@@ -163,7 +216,7 @@ export function DeskTradeForm({
                     4,
                   )}
                 </span>
-                {snap.user.collateralBalance > 0n && (
+                {snap.user.collateralBalance > 0n && !recovery && !trade.busy && (
                   <button
                     type="button"
                     onClick={setMaxCollateral}
@@ -182,6 +235,7 @@ export function DeskTradeForm({
                 type="text"
                 inputMode="decimal"
                 autoComplete="off"
+                disabled={trade.busy || !!recovery}
                 value={collateralAmount}
                 onChange={(e) => onCollateralAmountChange(e.target.value)}
                 placeholder="0.00"
@@ -273,6 +327,7 @@ export function DeskTradeForm({
                     <button
                       key={bps}
                       type="button"
+                      disabled={trade.busy || !!recovery}
                       onClick={() => onSlippageChange(bps)}
                       className={`border px-2 py-0.5 font-mono text-[11px] transition-colors ${
                         slippageBps === bps
@@ -354,6 +409,7 @@ export function DeskTradeForm({
             }`}
           >
             {trade.error ?? trade.status}
+            {trade.error && !trade.busy && <button className="ml-2 text-link" type="button" onClick={trade.refresh}>Refresh</button>}
           </p>
         )}
 
@@ -392,7 +448,7 @@ export function DeskTradeForm({
               value: `${formatTokenAmount(trade.quote.amountOut, snap.loanToken.decimals, 4)} ${snap.loanToken.symbol}`,
             },
             ...(collateralAmount.trim() !== '' && Number(collateralAmount) > 0
-              ? [{ label: 'Add collateral', value: `${collateralAmount} ${snap.collateralToken.symbol}` }]
+              ? [{ label: trade.collateralToSupply === 0n ? 'Already supplied' : 'Add collateral', value: `${collateralAmount} ${snap.collateralToken.symbol}` }]
               : []),
             ...(trade.risk
               ? [
@@ -406,6 +462,14 @@ export function DeskTradeForm({
                   },
                 ]
               : []),
+            {
+              label: 'Maximum notes to sell',
+              value: `${formatUnits(trade.quote.maximumInput, snap.noteToken.decimals)} ${snap.noteToken.symbol}`,
+            },
+            {
+              label: 'Maximum mint allowance',
+              value: `${formatUnits(trade.quote.borrowUnits, snap.noteToken.decimals)} credit units`,
+            },
             {
               label: 'Pending signatures',
               value: `${trade.steps.filter((s) => !s.done).length} of ${trade.steps.length}`,

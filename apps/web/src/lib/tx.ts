@@ -3,6 +3,9 @@ import { publicClient } from './client'
 import { assertWalletEnvironment } from './environment'
 import { CHAIN } from './contracts'
 
+export class TransactionReplacedError extends Error {}
+export class TransactionRevertedError extends Error {}
+
 export interface TxStepItem {
   id: string
   label: string
@@ -45,12 +48,14 @@ export async function sendContractTx({
   call,
   onStatus,
   onHash,
+  onSigning,
 }: {
   wallet: WalletClient
   account: Address
   label: string
   call: ContractWriteSpec
   onStatus?: (message: string) => void
+  onSigning?: () => void
   onHash?: (hash: Hex) => void
 }) {
   await assertConnectedWallet(wallet, account)
@@ -75,6 +80,7 @@ export async function sendContractTx({
 
   await assertConnectedWallet(wallet, account)
   onStatus?.(`Confirm in wallet: ${label}`)
+  onSigning?.()
   const hash = await wallet.writeContract({
     ...request,
     account: wallet.account ?? account,
@@ -85,13 +91,25 @@ export async function sendContractTx({
   onHash?.(hash)
   onStatus?.(`Waiting for confirmation: ${label}`)
 
+  return waitForConfirmedTx(hash, label, onHash)
+}
+
+export async function waitForConfirmedTx(hash: Hex, label: string, onHash?: (hash: Hex) => void) {
+  let replaced = false
   const receipt = await publicClient.waitForTransactionReceipt({
     hash,
     confirmations: 1,
+    onReplaced: ({ reason, transactionReceipt }) => {
+      if (reason === 'repriced') onHash?.(transactionReceipt.transactionHash)
+      else replaced = true
+    },
   })
 
+  if (replaced) {
+    throw new TransactionReplacedError(`${label} was cancelled or replaced. Review the current state before continuing.`)
+  }
   if (receipt.status !== 'success') {
-    throw new Error(`${label} reverted on chain. Refresh state before retrying.`)
+    throw new TransactionRevertedError(`${label} reverted on chain. Refresh state before retrying.`)
   }
 
   return receipt
