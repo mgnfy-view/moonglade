@@ -16,7 +16,7 @@ export function FlowsGrid() {
           id="flows-heading"
           className="mb-12 text-[clamp(30px,3.4vw,48px)] font-medium leading-[1.1] text-ink"
         >
-          What can you do at a desk?
+          Lend, borrow, or sell your loan note.
         </h2>
 
         <div className="grid grid-cols-1 gap-8 md:grid-cols-3">

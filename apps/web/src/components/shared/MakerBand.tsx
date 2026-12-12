@@ -16,11 +16,11 @@ export function MakerBand() {
             id="makers-heading"
             className="text-[clamp(32px,3.8vw,52px)] font-medium leading-[1.08]"
           >
-            Quote a whole market from your wallet.
+            Make a two-way market from your wallet.
           </h2>
           <div>
             <p className="mb-5 text-[16px] leading-[1.65] text-maker-muted">
-              Set your pricing curve and risk limits once. Your desk updates its quotes as trades fill and maturity approaches, without a bot posting fresh orders.
+              Choose a maturity, set your prices and limits, and let lenders and borrowers trade with your desk. Its quotes adjust as inventory changes and maturity approaches.
             </p>
             <div className="flex flex-wrap gap-3">
               <a

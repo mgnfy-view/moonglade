@@ -22,7 +22,7 @@ export default function LandingPage() {
               id="hero-heading"
               className="mb-6 text-[clamp(42px,5.6vw,84px)] font-medium leading-[0.98] tracking-[-0.02em] text-ink"
             >
-              {HERO_COPY.headlinePrimary}
+              {HERO_COPY.headlinePrimary}{' '}
               <span className="block text-accent">
                 {HERO_COPY.headlineSecondary}
               </span>
