@@ -5,6 +5,7 @@
     font-synthesis: none;
     background: var(--bg-canvas);
     color: var(--text-primary);
+    scroll-padding-top: 80px;
     scroll-behavior: smooth;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -212,5 +213,47 @@ html.theme-rippling::view-transition-new(root) {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+@layer components {
+  .flow-tab:focus-visible {
+    outline: none;
+    background-color: color-mix(in srgb, var(--palette-lavender-200) 22%, transparent);
+  }
+
+  .flow-panel {
+    grid-area: 1 / 1;
+    align-content: start;
+  }
+
+  .flow-panel[inert] {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .flow-panel {
+      transition: opacity 180ms ease-out 90ms;
+    }
+
+    .flow-panel[inert] {
+      transition: opacity 110ms ease-in;
+    }
+  }
+
+  .landing-title {
+    font-size: clamp(1.875rem, 3.35vw, 3.125rem);
+    font-weight: 500;
+    line-height: 1.08;
+    letter-spacing: -0.025em;
+    text-wrap: balance;
+  }
+
+  .landing-label {
+    font-size: 0.75rem;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--text-secondary);
   }
 }

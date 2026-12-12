@@ -1,6 +1,6 @@
-import type { FlowSpec } from '../../content/landing'
+import type { FLOW_SPECS } from '../../content/landing'
 
-export function FlowDiagram({ flow }: { flow: FlowSpec['id'] }) {
+export function FlowDiagram({ flow }: { flow: (typeof FLOW_SPECS)[number]['id'] }) {
   const input = flow === 'lend' ? 'usdc' : flow === 'borrow' ? 'weth' : 'mgnote'
   const output = flow === 'lend' ? 'mgnote' : 'usdc'
   return (

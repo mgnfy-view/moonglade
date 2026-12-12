@@ -10,17 +10,17 @@ export function BuiltOnStrip() {
   return (
     <div
       aria-label="Built on"
-      className="flex flex-col gap-4 border-t border-hairline py-5 sm:flex-row sm:items-center sm:gap-10"
+      className="flex flex-wrap gap-4 border-t border-hairline py-5 sm:flex-row sm:items-center sm:gap-10"
     >
-      <span className="shrink-0 text-xs font-medium uppercase tracking-[0.08em] text-ink-muted">
+      <span className="hidden sm:block shrink-0 text-xs font-medium uppercase tracking-[0.08em] text-ink-muted">
         Built on
       </span>
 
-      <div className="grid flex-1 grid-cols-1 gap-4 sm:grid-cols-3 sm:items-center">
+      <div className="flex flex-1 flex-wrap items-center justify-between gap-3 sm:grid sm:grid-cols-3">
         {PARTNERS.map(({ name, Logo }, idx) => (
           <div
             key={name}
-            className={`flex items-center gap-2.5 text-sm font-medium text-ink ${
+            className={`flex items-center gap-1 text-xs sm:gap-2.5 sm:text-sm font-medium text-ink ${
               idx === 1 ? 'sm:justify-center' : idx === 2 ? 'sm:justify-end' : 'sm:justify-start'
             }`}
           >

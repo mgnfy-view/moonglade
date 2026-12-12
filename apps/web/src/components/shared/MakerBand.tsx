@@ -1,62 +1,33 @@
-import { Link } from 'react-router-dom'
-import { ArrowRight } from 'lucide-react'
-import { MAKER_PILLARS } from '../../content/landing'
-
 export function MakerBand() {
   return (
-    <section
-      id="makers"
-      data-landing-section="makers"
-      aria-labelledby="makers-heading"
-      className="flex flex-col border-t border-hairline py-20 text-ink"
-    >
-      <div className="page-frame">
-        <div className="mb-12 grid grid-cols-1 items-end gap-8 md:grid-cols-2">
-          <h2
-            id="makers-heading"
-            className="text-[clamp(32px,3.8vw,52px)] font-medium leading-[1.08]"
-          >
-            Make a two-way market from your wallet.
-          </h2>
-          <div>
-            <p className="mb-5 text-[16px] leading-[1.65] text-ink-secondary">
-              Choose a maturity, set your prices and limits, and let lenders and borrowers trade with your desk. Its quotes adjust as inventory changes and maturity approaches.
-            </p>
-            <div className="flex flex-wrap gap-3">
-              <a
-                href="/maker/new?env=demo"
-                className="inline-flex min-h-[44px] items-center gap-2.5 border border-hairline px-4 py-2 text-[13px] font-medium text-ink transition-colors hover:border-accent hover:bg-surface"
-              >
-                <span>Launch a demo desk</span>
-                <ArrowRight size={15} aria-hidden="true" />
-              </a>
-              <Link
-                to="/docs/contracts"
-                className="inline-flex min-h-[44px] items-center gap-2 px-2 text-[13px] text-ink hover:underline"
-              >
-                Explore the contracts <ArrowRight size={15} aria-hidden="true" />
-              </Link>
-              <Link
-                to="/docs/whitepaper"
-                className="inline-flex min-h-[44px] items-center gap-2.5 border border-hairline px-4 py-2 text-[13px] font-medium text-ink transition-colors hover:border-accent hover:bg-surface"
-              >
-                <span>Whitepaper</span>
-                <ArrowRight size={15} aria-hidden="true" />
-              </Link>
-            </div>
-          </div>
+    <section id="makers" data-landing-section="makers" aria-labelledby="makers-heading" className="py-14 md:py-20">
+      <div className="page-frame grid gap-6 md:grid-cols-2 md:gap-16">
+        <div>
+          <h2 id="makers-heading" className="landing-title max-w-[17ch]">Make markets in fixed-rate loans.</h2>
+          <p className="mt-4 max-w-[46ch] text-lg leading-relaxed">
+            Quote buy and sell prices for credit notes across multiple maturities from one wallet. Earn a fee every time a trader takes your quote.
+          </p>
+          <a href="/maker/new?env=demo" className="swiss-btn-primary mt-6">Open demo desk →</a>
         </div>
-
-        <div className="grid grid-cols-1 border-t border-l border-hairline md:grid-cols-3">
-          {MAKER_PILLARS.map((pillar) => (
-            <article
-              key={pillar.title}
-              className="border-r border-b border-hairline px-6 py-7"
-            >
-              <h3 className="mb-2.5 text-[19px] font-medium">{pillar.title}</h3>
-              <p className="text-sm leading-[1.65] text-ink-secondary">{pillar.body}</p>
-            </article>
-          ))}
+        <div className="self-center md:pt-0 pt-4">
+          <p className="text-[clamp(56px,5.9vw,86px)] font-medium leading-none tracking-[-0.025em]">
+            12.24% <span className="text-2xl tracking-normal">APY</span>
+          </p>
+          <p className="mt-4 max-w-[46ch] text-lg leading-relaxed">
+            Our model estimates $967 a month on $100,000, with $767 from net trading fees and $200 from lending idle USDC on Aave.
+          </p>
+          <details className="mt-3 max-w-[52ch] text-sm leading-relaxed text-ink-secondary">
+            <summary className="cursor-pointer py-2 font-medium text-ink">See the return breakdown</summary>
+            <p>
+              <strong>$767 from trading.</strong> A 0.30% fee on $300,000 in monthly volume earns $900 before $108 in protocol fees and $25 in operating costs.
+            </p>
+            <p className="mt-2">
+              <strong>$200 from Aave.</strong> The model assumes you lend an average of $60,000 in idle USDC at 4% APR.
+            </p>
+            <p className="mt-2">
+              The APY assumes monthly reinvestment at the same rate, balanced buying and selling, stable note prices, full repayment and no net funding costs. Makers can lose money.
+            </p>
+          </details>
         </div>
       </div>
     </section>

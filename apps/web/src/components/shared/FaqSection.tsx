@@ -12,14 +12,14 @@ export function FaqSection() {
       id="faq"
       data-landing-section="faq"
       aria-labelledby="faq-heading"
-      className="flex min-h-[85svh] flex-col justify-center border-t border-hairline py-20 md:min-h-[100svh]"
+      className="flex flex-col border-t border-hairline py-14 md:py-20"
     >
-      <div className="page-frame">
+      <div className="page-frame grid gap-6 md:grid-cols-2 md:gap-16">
         <h2
           id="faq-heading"
-          className="mb-10 text-[clamp(28px,3.4vw,46px)] font-medium leading-[1.12] text-ink"
+          className="landing-title"
         >
-          Frequently asked questions.
+          Before you get started.
         </h2>
 
         <div className="border-t border-hairline">

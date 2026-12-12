@@ -1,22 +1,3 @@
-export interface FlowSpec {
-  id: 'lend' | 'borrow' | 'exit'
-  label: string
-  pathLabel: string
-  summary: string
-  route: string
-  ctaLabel: string
-}
-
-export interface MakerPillar {
-  title: string
-  body: string
-}
-
-export interface FaqEntry {
-  question: string
-  answer: string
-}
-
 export const APP_NAV_ITEMS = [
   { label: 'Markets', to: '/markets' },
   { label: 'Portfolio', to: '/portfolio' },
@@ -25,88 +6,83 @@ export const APP_NAV_ITEMS = [
 ] as const
 
 export const HERO_COPY = {
-  headlinePrimary: 'Fixed-rate loans,',
-  headlineSecondary: 'one swap away.',
+  headlinePrimary: 'Lend or borrow at a fixed rate,',
+  headlineSecondary: 'instantly.',
   description:
-    'Choose a maturity and see your rate up front. A market maker takes the other side, so you can lend or borrow without waiting for a matching order.',
+    'Choose a term, see your rate and trade in one swap. A market maker takes the other side, so you don’t have to wait for a matching order.',
   primaryCta: 'Try the demo',
   primaryTo: '/markets?env=demo',
-  secondaryCta: 'Explore Base markets',
+  secondaryCta: 'View Base markets',
   secondaryTo: '/markets?env=mainnet',
 } as const
 
-export const FLOW_SPECS: readonly FlowSpec[] = [
+// Illustrative cash flows. The early sale uses a hypothetical bid before maturity.
+export const FLOW_SPECS = [
   {
     id: 'lend',
     label: 'Lend',
-    pathLabel: 'USDC → mgNOTE',
-    summary:
-      'Swap USDC for mgNOTE at the quoted rate. The note is yours to transfer, sell, or hold for a share of repayments at maturity.',
+    title: 'Lend now. Collect fixed interest at maturity.',
+    summary: 'You receive credit notes called mgNOTE. At maturity, redeem them for your principal and interest as borrowers repay.',
+    from: 'You lend today',
+    to: 'At maturity',
+    amounts: [98, 100],
+    outcome: 'You earn 2 USDC in interest over the loan term.',
     route: '/markets?mode=lend',
-    ctaLabel: 'Compare lending quotes',
+    ctaLabel: 'Compare lending rates',
   },
   {
     id: 'borrow',
     label: 'Borrow',
-    pathLabel: 'WETH collateral → USDC',
-    summary:
-      'Post WETH and approve a borrowing limit. Then review what you’ll owe and take the quote to receive USDC. Your collateral and debt stay in your Midnight account.',
+    title: 'Know what you’ll owe.',
+    summary: 'Post collateral and set a borrowing limit. The swap sends USDC to you and records the debt in your Morpho Midnight account.',
+    from: 'You receive today',
+    to: 'You owe at maturity',
+    amounts: [97, 100],
+    outcome: 'Borrowing costs 3 USDC over the term. Your collateral can be liquidated.',
     route: '/markets?mode=borrow',
-    ctaLabel: 'Compare borrowing quotes',
+    ctaLabel: 'Compare borrowing rates',
   },
   {
     id: 'exit',
     label: 'Exit early',
-    pathLabel: 'mgNOTE → USDC',
-    summary:
-      'Need USDC back sooner? See what a desk will pay for your notes. You can sell while the desk has liquidity. Trading closes 24 hours before maturity.',
+    title: 'Sell your note for cash.',
+    summary: 'Check what a maker will pay for your note. You can sell while there’s liquidity, until trading closes 24 hours before maturity.',
+    from: 'You originally lent',
+    to: 'You receive if you sell',
+    amounts: [98, 99.5],
+    outcome: 'At this price, you earn 1.5 USDC without waiting for maturity. Your return depends on the sale price.',
     route: '/markets?mode=sell',
-    ctaLabel: 'Quote an early exit',
+    ctaLabel: 'Check a sale price',
   },
 ] as const
 
-export const MATURITY_NOTE =
-  'Holding to maturity? Redeem your notes for a share of repaid credit without having to find a buyer.'
-
-export const MAKER_PILLARS: readonly MakerPillar[] = [
+export const FAQ_ITEMS = [
   {
-    title: 'Earn a fee on each fill',
-    body: 'Set the fee your desk earns when someone lends, borrows, or sells a note.',
+    question: 'How can I lend, borrow or exit early without waiting for a match?',
+    answer: 'Market makers quote both sides of the market. When there’s enough liquidity, you can accept a quote instantly. After setup, one swap lets you lend, borrow or sell your notes before maturity.',
   },
   {
-    title: 'Create notes as orders fill',
-    body: 'If a lender wants more notes than you hold, your desk can issue the rest against your collateral. Notes that flow back can pay down your debt.',
+    question: 'Will my interest rate change if market rates move?',
+    answer: 'No. Your rate locks in when you trade. Changes in market rates won’t affect the amount due at maturity.',
   },
   {
-    title: 'Quote multiple maturities',
-    body: 'Give each desk its own budget on 1inch Aqua. Idle assets stay in your wallet and can back quotes across several desks.',
-  },
-] as const
-
-export const FAQ_ITEMS: readonly FaqEntry[] = [
-  {
-    question: 'What happens when I take a quote?',
-    answer:
-      'You swap with a maker’s desk. Its curve prices your full amount using the desk’s inventory and the time left on the loan. Once any required approvals and collateral are in place, the trade settles in one swap.',
+    question: 'What if I need my money back early?',
+    answer: 'You can sell your credit notes at the current market price while there’s enough liquidity. Trading closes 24 hours before maturity.',
   },
   {
-    question: 'Which markets can a desk quote?',
-    answer:
-      'The desk demonstrated on Base used USDC loans backed by WETH. Makers can also open desks for other eligible ungated Morpho Midnight markets. Each market has its own loan asset, collateral terms, and maturity.',
+    question: 'Can I repay my loan early?',
+    answer: 'Yes. You can buy credit notes for your loan’s market, then use them in a separate transaction to reduce or clear your debt. Depending on the price, this can cost less than repaying at maturity.',
   },
   {
-    question: 'Why does my quote change with the amount?',
-    answer:
-      'The rate shown for a market is the rate for a small trade. Enter your amount to see the rate for your whole swap, including the maker’s fee and rounding to Midnight’s rate increments.',
+    question: 'What happens if borrowers don’t repay?',
+    answer: 'Borrowers’ collateral can be sold to cover unpaid debt. Lenders may have to wait to redeem their notes or receive less than expected if the proceeds fall short.',
   },
   {
-    question: 'What do I receive if I sell early?',
-    answer:
-      'You receive the desk’s quoted price for your notes, which can be less than you lent. If you hold through maturity, your notes redeem for their share of repaid credit.',
+    question: 'Can I get liquidated even with a fixed rate?',
+    answer: 'Yes. If your collateral falls too far in value, your position can be liquidated. You can reduce that risk by adding collateral or paying down your debt.',
   },
   {
-    question: 'How can wallets and protocols use mgNOTE?',
-    answer:
-      'mgNOTE is an ERC-20 share of credit in a specific Midnight market. A wallet or protocol can hold and transfer it, trade it through an open desk, or redeem it for a share of repaid credit after maturity.',
+    question: 'How do market makers earn yield?',
+    answer: 'Market makers earn fees when users lend, borrow or sell notes early. The example above also assumes makers lend idle USDC on Aave for additional yield.',
   },
 ] as const
