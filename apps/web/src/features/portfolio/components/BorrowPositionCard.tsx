@@ -7,7 +7,7 @@ import { useBorrowerPosition } from '../../../hooks/useBorrowerPosition'
 import { formatDateUtc, formatTokenAmount, shortAddress } from '../../../lib/curve'
 import type { NotePositionState } from '../../../lib/desks'
 
-export function BorrowPositionCard({ state }: { state: NotePositionState }) {
+export function BorrowPositionCard({ state, stale }: { state: NotePositionState; stale: boolean }) {
   const borrower = useBorrowerPosition(state)
   const [repayAmount, setRepayAmount] = useState('')
   const [withdrawAmount, setWithdrawAmount] = useState('')
@@ -26,10 +26,11 @@ export function BorrowPositionCard({ state }: { state: NotePositionState }) {
     <article className="border border-hairline bg-surface p-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             <h3 className="text-[17px] font-medium text-ink">
               {state.loanToken.symbol} debt · Market {shortAddress(state.marketId)}
             </h3>
+            {stale && <StatusBadge label={`Last verified at block ${state.blockNumber}`} tone="warning" />}
             <StatusBadge
               label={state.user.isHealthy ? 'Healthy' : 'At risk'}
               tone={state.user.isHealthy ? 'active' : 'danger'}
@@ -55,7 +56,7 @@ export function BorrowPositionCard({ state }: { state: NotePositionState }) {
         </div>
       </div>
 
-      <div className="mt-5 grid gap-4 border-t border-hairline pt-4 sm:grid-cols-2">
+      <fieldset disabled={stale} className="mt-5 grid gap-4 border-t border-hairline pt-4 sm:grid-cols-2 disabled:opacity-45">
         <div>
           <div className="flex items-center justify-between text-[12px] text-ink-muted">
             <label htmlFor={`repay-${state.marketId}`} className="font-medium text-ink">
@@ -149,7 +150,7 @@ export function BorrowPositionCard({ state }: { state: NotePositionState }) {
             </div>
           </div>
         )}
-      </div>
+      </fieldset>
 
       {(borrower.error || borrower.status) && (
         <p
@@ -163,7 +164,7 @@ export function BorrowPositionCard({ state }: { state: NotePositionState }) {
 
       {activeCollateral && (
         <ConfirmActionDialog
-          open={confirmWithdrawOpen}
+          open={!stale && confirmWithdrawOpen}
           onOpenChange={setConfirmWithdrawOpen}
           tone={state.user.debt > 0n ? 'danger' : 'default'}
           title={`Withdraw ${activeCollateral.token.symbol} collateral?`}

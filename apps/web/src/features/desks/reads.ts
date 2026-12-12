@@ -57,7 +57,12 @@ export async function readTokenMeta(address: Address): Promise<TokenMeta> {
   })()
 
   tokenMetaCache.set(cacheKey, promise)
-  return promise
+  try {
+    return await promise
+  } catch (error) {
+    tokenMetaCache.delete(cacheKey)
+    throw error
+  }
 }
 
 async function readCollateralOptions(
