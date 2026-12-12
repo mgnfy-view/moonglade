@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import * as Dialog from '@radix-ui/react-dialog'
 import { ArrowUpRight, CheckCircle2, X } from 'lucide-react'
 import { getRuntimeEnvironment } from '../../lib/environment'
@@ -18,7 +19,9 @@ export interface ReceiptPayload {
 export function TxReceiptModal({
   receipt,
   onDismiss,
+  showPortfolio = false,
 }: {
+  showPortfolio?: boolean
   receipt: ReceiptPayload | null
   onDismiss: () => void
 }) {
@@ -28,7 +31,7 @@ export function TxReceiptModal({
         <Dialog.Overlay className="fixed inset-0 z-50 bg-[#050129]/60 backdrop-blur-[2px]" />
         <Dialog.Content
           aria-describedby="receipt-modal-desc"
-          className="fixed top-1/2 left-1/2 z-50 w-[min(440px,92vw)] -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-sm)] border border-hairline-strong bg-canvas p-6 text-ink shadow-xl"
+          className="fixed top-1/2 left-1/2 z-50 max-h-[90svh] overflow-y-auto w-[min(440px,92vw)] -translate-x-1/2 -translate-y-1/2 rounded-[var(--radius-sm)] border border-hairline-strong bg-canvas p-6 text-ink shadow-xl"
         >
           <div className="flex items-start justify-between gap-4">
             <CheckCircle2 size={34} strokeWidth={1.6} className="text-accent" aria-hidden="true" />
@@ -75,6 +78,11 @@ export function TxReceiptModal({
                 <span>View transaction</span>
                 <ArrowUpRight size={16} aria-hidden="true" />
               </a>}
+              {showPortfolio && (
+                <Link to="/portfolio" onClick={onDismiss} className="swiss-btn-primary w-full">
+                  View positions →
+                </Link>
+              )}
               <button type="button" onClick={onDismiss} className="swiss-btn-secondary w-full">
                 <span>Done</span>
               </button>

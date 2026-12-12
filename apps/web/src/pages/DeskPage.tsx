@@ -85,15 +85,15 @@ export function DeskPage() {
   const ltvPct = snap ? ((Number(snap.lltv) / Number(WAD)) * 100).toFixed(0) : '—'
 
   const showStepper =
-    tab !== 'redeem' &&
+    trade.isConnected && tab !== 'redeem' &&
     trade.steps.length > 1 &&
     (trade.busy || (Boolean(trade.quote) && trade.steps.some((step) => !step.done)))
 
   return (
-    <div className="mx-auto max-w-[580px] px-4 py-10 sm:px-6 sm:py-14">
+    <div className="mx-auto max-w-[580px] px-4 py-7 sm:px-6 sm:py-10">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <Link
-          to="/markets"
+          to={`/markets?mode=${tradeMode}`}
           className="inline-flex items-center gap-1.5 text-[13px] text-ink-muted transition-colors hover:text-ink"
         >
           <span aria-hidden="true">←</span>
@@ -129,12 +129,13 @@ export function DeskPage() {
         </button>
       )}
 
+      <h1 className="sr-only">{tab === 'sell' ? 'Exit early' : tab} · {snap?.loanToken.symbol} market</h1>
       <section className="border border-hairline bg-surface">
         <Tabs value={tab} onValueChange={(value) => handleSelectTab(value as DeskTab)}>
           <TabsList aria-label="Desk action mode" className="grid-cols-4">
             <TabsTrigger value="lend">Lend</TabsTrigger>
             <TabsTrigger value="borrow">Borrow</TabsTrigger>
-            <TabsTrigger value="sell">Sell</TabsTrigger>
+            <TabsTrigger value="sell">Exit early</TabsTrigger>
             <TabsTrigger value="redeem">Redeem</TabsTrigger>
           </TabsList>
 
@@ -173,6 +174,7 @@ export function DeskPage() {
       </section>
 
       <TxReceiptModal
+        showPortfolio
         receipt={trade.receiptModal ?? redeem.receiptModal}
         onDismiss={() => {
           if (trade.receiptModal) {

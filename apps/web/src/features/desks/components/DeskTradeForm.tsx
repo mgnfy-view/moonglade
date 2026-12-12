@@ -10,6 +10,7 @@ import { PanelSkeleton } from '../../../components/ui/Skeleton'
 import type { useDeskTrade } from '../../../hooks/useDeskTrade'
 import { explorerTxUrl, LOCAL_FORK, type TradeMode } from '../../../lib/contracts'
 import { formatCountdown, formatDateUtc, formatTokenAmount } from '../../../lib/curve'
+import { estimatedClaim } from '../quoting'
 import { executionApr } from '../../../lib/desks'
 
 export function DeskTradeForm({
@@ -147,7 +148,7 @@ export function DeskTradeForm({
                 : 'Notes to sell'}
           </label>
 
-          {tradeMaxBalance && snap && (
+          {trade.isConnected && tradeMaxBalance && snap && (
             <div className="tabular-nums">
               <span>
                 Wallet: {formatTokenAmount(tradeMaxBalance.raw, tradeMaxBalance.decimals, 4)}{' '}
@@ -206,7 +207,7 @@ export function DeskTradeForm({
               <label htmlFor="collateral-amount" className="font-medium text-ink">
                 {recovery?.confirmed['supply-collateral'] ? 'Already supplied' : 'Add'} {snap.collateralToken.symbol} collateral
               </label>
-              <div className="flex items-center gap-2 tabular-nums">
+              {trade.isConnected && <div className="flex items-center gap-2 tabular-nums">
                 <span>
                   Posted:{' '}
                   {formatTokenAmount(snap.user.postedCollateral, snap.collateralToken.decimals, 4)}{' '}
@@ -226,7 +227,7 @@ export function DeskTradeForm({
                     Max
                   </button>
                 )}
-              </div>
+              </div>}
             </div>
 
             <div className="mt-3 flex items-baseline justify-between gap-3">
@@ -252,7 +253,7 @@ export function DeskTradeForm({
                 Borrow capacity:{' '}
                 {formatTokenAmount(trade.risk.capacity, snap.loanToken.decimals, 2)}{' '}
                 {snap.loanToken.symbol} ({ltvPct}% max LTV). Debt after swap:{' '}
-                {formatTokenAmount(trade.risk.projectedDebt, snap.loanToken.decimals, 2)}{' '}
+                {formatTokenAmount(trade.risk.projectedDebt, snap.loanToken.decimals, 6)}{' '}
                 {snap.loanToken.symbol}.
               </p>
             )}
@@ -266,10 +267,10 @@ export function DeskTradeForm({
             <div className="flex items-center justify-between gap-4">
               <dt className="text-ink-muted">
                 {tradeMode === 'lend'
-                  ? 'Notes to receive'
+                  ? 'Notes received'
                   : tradeMode === 'borrow'
-                    ? 'Cash to receive'
-                    : 'Proceeds to receive'}
+                    ? 'You receive'
+                    : 'You receive'}
               </dt>
               <dd className="font-medium text-ink tabular-nums">
                 {trade.isQuoting
@@ -278,7 +279,7 @@ export function DeskTradeForm({
                     ? `${formatTokenAmount(
                         trade.quote.amountOut,
                         tradeMode === 'lend' ? snap.noteToken.decimals : snap.loanToken.decimals,
-                        4,
+                        6,
                       )} ${tradeMode === 'lend' ? snap.noteToken.symbol : snap.loanToken.symbol}`
                     : '—'}
               </dd>
@@ -289,7 +290,7 @@ export function DeskTradeForm({
                 className="text-ink-muted"
                 title="Simple annualized yield at this quote, using current note backing"
               >
-                Implied execution APR
+                Implied APR
               </dt>
               <dd className="text-ink tabular-nums">
                 {trade.quote ? executionApr(snap, trade.quote, tradeMode) : '—'}
@@ -302,22 +303,40 @@ export function DeskTradeForm({
             </div>
 
             <div className="flex items-center justify-between gap-4">
-              <dt className="text-ink-muted">Available capacity</dt>
-              <dd className="text-ink tabular-nums">
-                {formatTokenAmount(
-                  tradeMode === 'lend' ? snap.budgets.noteBudget : snap.budgets.cashBudget,
-                  tradeMode === 'lend' ? snap.noteToken.decimals : snap.loanToken.decimals,
-                  2,
-                )}{' '}
-                {tradeMode === 'lend' ? snap.noteToken.symbol : snap.loanToken.symbol}
-              </dd>
+              <dt className="text-ink-muted">Maker fee included</dt>
+              <dd>{(snap.desk.feeBps / 100).toFixed(2)}%</dd>
             </div>
+            {tradeMode === 'lend' && trade.quote && (
+              <div className="flex flex-wrap justify-between gap-2">
+                <dt className="text-ink-muted">At maturity if fully repaid</dt>
+                <dd className="font-medium tabular-nums">{formatTokenAmount(estimatedClaim(snap, trade.quote.amountOut), snap.loanToken.decimals, 6)} {snap.loanToken.symbol}</dd>
+              </div>
+            )}
+            {trade.quote && (
+              <div className="flex flex-wrap justify-between gap-2">
+                <dt className="text-ink-muted">{tradeMode === 'borrow' ? 'Maximum notes sold' : 'Minimum received'}</dt>
+                <dd className="tabular-nums text-ink">
+                  {tradeMode === 'borrow'
+                    ? `${formatTokenAmount(trade.quote.maximumInput, snap.noteToken.decimals, 6)} ${snap.noteToken.symbol}`
+                    : `${formatTokenAmount(
+                        trade.quote.minimumOutput,
+                        tradeMode === 'lend' ? snap.noteToken.decimals : snap.loanToken.decimals,
+                        6,
+                      )} ${tradeMode === 'lend' ? snap.noteToken.symbol : snap.loanToken.symbol}`}
+                </dd>
+              </div>
+            )}
           </dl>
 
+          <p className="mt-4 leading-relaxed text-ink-secondary">
+            {tradeMode === 'lend' ? 'Approve the asset before swapping. The estimate assumes full repayment. Delays and losses can reduce what you receive.' :
+              tradeMode === 'borrow' ? 'Check your borrowing limit and repay by maturity. Your collateral can be liquidated.' :
+              'Approve only the notes you want to sell. You may receive less than you lent.'}
+          </p>
           <CollapsibleSection
             open={detailsOpen}
             onOpenChange={setDetailsOpen}
-            label="Details"
+            label="Slippage and desk details"
             className="mt-3.5"
           >
             <div className="mt-3 space-y-2.5 border-t border-hairline pt-3 text-[12px] text-ink-muted">
@@ -343,31 +362,29 @@ export function DeskTradeForm({
               </div>
 
               <div className="flex items-center justify-between gap-4">
-                <span>24h pre-maturity cutoff</span>
+                <span>Trading ends</span>
                 <span className="tabular-nums text-ink">
                   {snap.desk.isCutoff
-                    ? 'Trading closed for redemption'
+                    ? 'Closed until maturity'
                     : nowSec > 0
                       ? `Closes in ${formatCountdown(snap.desk.cutoffAt, nowSec)}`
                       : formatDateUtc(snap.desk.cutoffAt)}
                 </span>
               </div>
 
-              {trade.quote && (
+              <dl>
                 <div className="flex items-center justify-between gap-4">
-                  <span>{tradeMode === 'borrow' ? 'Max input guard' : 'Minimum output'}</span>
-                  <span className="tabular-nums text-ink">
-                    {tradeMode === 'borrow'
-                      ? `${formatTokenAmount(trade.quote.maximumInput, snap.noteToken.decimals, 4)} ${snap.noteToken.symbol}`
-                      : `${formatTokenAmount(
-                          trade.quote.minimumOutput,
-                          tradeMode === 'lend' ? snap.noteToken.decimals : snap.loanToken.decimals,
-                          4,
-                        )} ${tradeMode === 'lend' ? snap.noteToken.symbol : snap.loanToken.symbol}`}
-                  </span>
+                  <dt className="text-ink-muted">Desk budget</dt>
+                  <dd className="text-ink tabular-nums">
+                    {formatTokenAmount(
+                      tradeMode === 'lend' ? snap.budgets.noteBudget : snap.budgets.cashBudget,
+                      tradeMode === 'lend' ? snap.noteToken.decimals : snap.loanToken.decimals,
+                      2,
+                    )}{' '}
+                    {tradeMode === 'lend' ? snap.noteToken.symbol : snap.loanToken.symbol}
+                  </dd>
                 </div>
-              )}
-
+              </dl>
               <div className="flex items-center justify-between gap-4">
                 <span>Desk hook</span>
                 <ContractAddress address={snap.hookAddress} />
@@ -441,7 +458,7 @@ export function DeskTradeForm({
               ? [
                   {
                     label: 'Projected debt',
-                    value: `${formatTokenAmount(trade.risk.projectedDebt, snap.loanToken.decimals, 2)} ${snap.loanToken.symbol}`,
+                    value: `${formatTokenAmount(trade.risk.projectedDebt, snap.loanToken.decimals, 6)} ${snap.loanToken.symbol}`,
                   },
                   {
                     label: 'Borrow capacity',
@@ -462,7 +479,7 @@ export function DeskTradeForm({
               value: `${trade.steps.filter((s) => !s.done).length} of ${trade.steps.length}`,
             },
           ]}
-          warningNote="Debt accrues against your Midnight collateral position until repaid at or before maturity."
+          warningNote="Repay by maturity. If collateral falls below the required level, your position can be liquidated."
           confirmLabel={trade.actionLabel}
           busy={trade.busy}
           onConfirm={() => {

@@ -3,7 +3,7 @@ import { LOCAL_FORK, explorerTxUrl } from '../../lib/contracts'
 import type { TxStepItem } from '../../lib/tx'
 
 export function TxStepper({
-  title = 'Execution sequence',
+  title = 'Transaction steps',
   steps,
 }: {
   title?: string

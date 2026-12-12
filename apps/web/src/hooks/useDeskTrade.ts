@@ -256,7 +256,6 @@ export function useDeskTrade({
           ? `Borrow ${loanSym}`
           : `Sell ${snapshot.noteToken.symbol} → ${loanSym}`,
       false,
-      'Settles atomically through SwapVM & Aqua.',
     )
   }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { zeroAddress, type Address, type Hex } from 'viem'
 import { ORACLE_PRICE_SCALE, WAD } from '../../../lib/contracts'
-import { aggregateMakerExposure, validateDeskTrade } from '../quoting'
+import { aggregateMakerExposure, estimatedClaim, validateDeskTrade } from '../quoting'
 import type { DeskQuote, DeskSnapshot } from '../types'
 
 const MAKER: Address = '0x51eb000000000000000000000000000000005282'
@@ -174,4 +174,12 @@ describe('desk quoting validation & maker aggregation', () => {
     expect(exposures[0].debt).toBe(4_000_000n)
     expect(exposures[0].postedCollateral).toBe(1n * WAD)
   })
+})
+
+it('values notes using current backing and rounds down to the loan token unit', () => {
+  const snap = makeSnapshot()
+  snap.noteState.payout = WAD * 9n / 10n
+  expect(estimatedClaim(snap, 1_000_001n)).toBe(900_000n)
+  snap.noteState.payout = 0n
+  expect(estimatedClaim(snap, 1_000_001n)).toBe(0n)
 })

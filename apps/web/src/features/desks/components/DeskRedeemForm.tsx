@@ -59,7 +59,7 @@ export function DeskRedeemForm({
             Notes to redeem
           </label>
 
-          {redeem.state && (
+          {redeem.isConnected && redeem.state && (
             <div className="flex items-center gap-2 tabular-nums">
               <span>
                 Wallet:{' '}
@@ -152,7 +152,7 @@ export function DeskRedeemForm({
             </div>
 
             <div className="flex items-center justify-between gap-4">
-              <dt className="text-ink-muted">Maturity status</dt>
+              <dt className="text-ink-muted">Maturity</dt>
               <dd className="text-ink tabular-nums">
                 {redeem.state.isMatured
                   ? `Matured (${formatDateUtc(redeem.state.maturity)})`
@@ -163,7 +163,7 @@ export function DeskRedeemForm({
             </div>
 
             <div className="flex items-center justify-between gap-4">
-              <dt className="text-ink-muted">Withdrawable liquidity</dt>
+              <dt className="text-ink-muted">Available for redemption</dt>
               <dd
                 className={`tabular-nums ${
                   redeem.liquidityShortfall ? 'text-[var(--color-danger)]' : 'text-ink'
@@ -182,13 +182,13 @@ export function DeskRedeemForm({
           <CollapsibleSection
             open={detailsOpen}
             onOpenChange={setDetailsOpen}
-            label="Details"
+            label="Recipient and contract"
             className="mt-3.5"
           >
             <div className="mt-3 space-y-3 border-t border-hairline pt-3 text-[12px] text-ink-muted">
               <div>
                 <label htmlFor="redeem-receiver" className="block text-ink-muted">
-                  Custom recipient address (defaults to connected wallet)
+                  Recipient (defaults to your wallet)
                 </label>
                 <input
                   id="redeem-receiver"
