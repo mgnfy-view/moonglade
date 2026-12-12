@@ -62,6 +62,16 @@
 }
 
 @layer components {
+  .landing-page > [data-landing-section]:nth-of-type(even) {
+    --text-primary: var(--text-maker-primary);
+    --text-secondary: var(--text-maker-secondary);
+    --text-muted: var(--palette-lavender-100);
+    --accent-primary: var(--palette-lavender-200);
+    --border-hairline: var(--border-maker);
+    background-color: var(--bg-maker-band);
+    color: var(--text-primary);
+  }
+
   .page-frame {
     width: 100%;
     max-width: var(--container-max);

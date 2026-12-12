@@ -4,12 +4,11 @@ import { FaqSection } from '../components/shared/FaqSection'
 import { FlowsGrid } from '../components/shared/FlowsGrid'
 import { KineticMoonHorizon } from '../components/shared/KineticMoonHorizon'
 import { MakerBand } from '../components/shared/MakerBand'
-import { MainnetProof } from '../components/shared/MainnetProof'
 import { HERO_COPY } from '../content/landing'
 
 export default function LandingPage() {
   return (
-    <main>
+    <main className="landing-page">
       <section
         id="overview"
         data-landing-section="overview"
@@ -50,7 +49,6 @@ export default function LandingPage() {
         <BuiltOnStrip />
       </section>
 
-      <MainnetProof />
       <FlowsGrid />
       <MakerBand />
       <FaqSection />
