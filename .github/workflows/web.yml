@@ -29,7 +29,7 @@ concurrency:
 
 jobs:
   web:
-    name: Typecheck and build
+    name: Lint, test and build
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -49,6 +49,12 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Lint frontend
+        run: pnpm --filter @moonglade/web lint
+
+      - name: Test frontend
+        run: pnpm --filter @moonglade/web test
 
       - name: Build frontend
         run: pnpm build:web
