@@ -1,4 +1,6 @@
 import { useState, type Dispatch, type FormEvent, type SetStateAction } from 'react'
+import { steps, type Step } from '../reconfiguration'
+import { TxStepper } from '../../../components/shared/TxStepper'
 import { WalletSlot } from '../../../components/shared/WalletSlot'
 import { CollapsibleSection } from '../../../components/ui/CollapsibleSection'
 import { ConfirmActionDialog } from '../../../components/ui/ConfirmActionDialog'
@@ -9,7 +11,7 @@ import type { DeskSnapshot } from '../../../lib/desks'
 export function DeskReconfigureTab({
   snap,
   ops,
-  form,
+  form: editedForm,
   setForm,
 }: {
   snap: DeskSnapshot
@@ -19,6 +21,19 @@ export function DeskReconfigureTab({
 }) {
   const [advancedOpen, setAdvancedOpen] = useState(false)
   const [confirmOpen, setConfirmOpen] = useState(false)
+
+  const [savedAction, setSavedAction] = useState<'discard' | 'wallet-cancelled' | null>(null)
+  const saved = ops.reconfiguration
+  const form = saved?.inputs ?? editedForm
+  const locked = !!saved || ops.busy
+  const submitted = saved ? (Object.keys(steps) as Step[]).flatMap(step => {
+    const attempt = saved.attempts[step]
+    if (!attempt) return []
+    return [{
+      id: step, label: steps[step], txHash: attempt.hash, done: attempt.status === 'confirmed',
+      detail: { confirmed: 'Confirmed', pending: 'Awaiting receipt', failed: 'Failed or replaced' }[attempt.status],
+    }]
+  }) : []
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault()
@@ -41,12 +56,28 @@ export function DeskReconfigureTab({
           </p>
         ) : null}
 
+        {saved && (
+          <div className="space-y-3">
+            <p className="text-[13px] text-ink-secondary">
+              {saved.targetHash === snap.strategyHash && snap.desk.active && !snap.desk.registered
+                ? 'Configured, awaiting Aqua registration. Resume to ship with the saved budgets.'
+                : 'This desk has a saved update. Resume to check the receipts and continue from the current onchain state.'}
+            </p>
+            {saved.signing && (
+              <p className="text-[13px] text-ink-secondary">
+                Wallet request without a recorded hash: {steps[saved.signing]}. Check wallet activity before resuming.
+              </p>
+            )}
+            <TxStepper title="Submitted transactions" steps={submitted} />
+          </div>
+        )}
         <div className="grid gap-4 sm:grid-cols-3">
           <div>
             <label htmlFor="manage-fee-bps" className="block text-[12px] text-ink-muted">
               Swap fee (bps)
             </label>
             <input
+              disabled={locked}
               id="manage-fee-bps"
               type="text"
               value={form.feeBps}
@@ -59,6 +90,7 @@ export function DeskReconfigureTab({
               Cash budget ({snap.loanToken.symbol})
             </label>
             <input
+              disabled={locked}
               id="manage-vloan"
               type="text"
               value={form.virtualLoan}
@@ -71,6 +103,7 @@ export function DeskReconfigureTab({
               Note budget ({snap.noteToken.symbol})
             </label>
             <input
+              disabled={locked}
               id="manage-vnote"
               type="text"
               value={form.virtualNote}
@@ -86,6 +119,7 @@ export function DeskReconfigureTab({
               Max shared debt ({snap.loanToken.symbol})
             </label>
             <input
+              disabled={locked}
               id="manage-max-debt"
               type="text"
               value={form.maxDebt}
@@ -98,6 +132,7 @@ export function DeskReconfigureTab({
               Max collateral ({snap.collateralToken.symbol})
             </label>
             <input
+              disabled={locked}
               id="manage-max-coll"
               type="text"
               value={form.maxCollateral}
@@ -110,6 +145,7 @@ export function DeskReconfigureTab({
               Target utilization (%)
             </label>
             <input
+              disabled={locked}
               id="manage-util-pct"
               type="text"
               value={form.targetUtilizationPct}
@@ -131,6 +167,7 @@ export function DeskReconfigureTab({
                   Sensitivity
                 </label>
                 <input
+                  disabled={locked}
                   id="manage-sensitivity"
                   type="text"
                   value={form.sensitivity}
@@ -143,6 +180,7 @@ export function DeskReconfigureTab({
                   Rate floor (%)
                 </label>
                 <input
+                  disabled={locked}
                   id="manage-rate-floor"
                   type="text"
                   value={form.rateFloorPct}
@@ -155,6 +193,7 @@ export function DeskReconfigureTab({
                   Max mint front ({snap.loanToken.symbol})
                 </label>
                 <input
+                  disabled={locked}
                   id="manage-max-mint-front"
                   type="text"
                   value={form.maxMintFront}
@@ -167,6 +206,7 @@ export function DeskReconfigureTab({
                   Max burn cost ({snap.loanToken.symbol})
                 </label>
                 <input
+                  disabled={locked}
                   id="manage-max-burn-cost"
                   type="text"
                   value={form.maxBurnCost}
@@ -178,6 +218,7 @@ export function DeskReconfigureTab({
 
             <label className="flex items-center gap-2 text-[12px] text-ink">
               <input
+                disabled={locked}
                 id="manage-auto-burn"
                 type="checkbox"
                 checked={form.autoBurn}
@@ -194,16 +235,37 @@ export function DeskReconfigureTab({
           disabled={!ops.isMakerOwner || ops.busy || ops.isWrongChain}
           className="swiss-btn-primary h-11 w-full text-[13px] disabled:opacity-45"
         >
-          {ops.busy ? 'Updating desk…' : 'Reconfigure & ship strategy'}
+          {ops.busy ? 'Updating desk…' : saved ? 'Resume saved update' : 'Reconfigure & ship strategy'}
         </button>
+        {saved && !ops.busy && !Object.values(saved.attempts).some(attempt => attempt.status === 'pending') && (
+          <button type="button" className="swiss-btn-secondary h-10 w-full text-[13px]" onClick={() => setSavedAction(saved.signing ? 'wallet-cancelled' : 'discard')}>
+            {saved.signing ? 'Record wallet cancellation' : 'Discard saved update'}
+          </button>
+        )}
       </form>
+
+      <ConfirmActionDialog
+        open={savedAction !== null}
+        onOpenChange={open => { if (!open) setSavedAction(null) }}
+        title={savedAction === 'wallet-cancelled' ? 'Did your wallet cancel the request?' : 'Discard this saved update?'}
+        description={savedAction === 'wallet-cancelled'
+          ? 'Confirm only if you checked your wallet and the request was cancelled before submission. A pending transaction may still execute.'
+          : 'This clears the saved inputs and transaction history from this browser. Confirmed changes to the desk remain on chain.'}
+        confirmLabel={savedAction === 'wallet-cancelled' ? 'Wallet cancelled before submission' : 'Discard saved update'}
+        onConfirm={() => {
+          if (savedAction) void ops.editSavedReconfiguration(savedAction)
+          setSavedAction(null)
+        }}
+      />
 
       <ConfirmActionDialog
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
         tone="warning"
-        title="Reconfigure & re-ship strategy?"
-        description="This docks the active Aqua order, updates YieldSpace parameters on the hook, and ships a new strategy hash."
+        title={saved ? 'Resume this desk update?' : 'Reconfigure & re-ship strategy?'}
+        description={saved
+          ? 'The app checks your submitted transactions and the hook before requesting any remaining wallet signatures.'
+          : 'This docks the active Aqua order, updates YieldSpace parameters on the hook, and ships a new strategy hash.'}
         rows={[
           { label: 'Fee', value: `${(Number(form.feeBps) / 100).toFixed(2)}%` },
           { label: 'Cash budget', value: `${form.virtualLoan} ${snap.loanToken.symbol}` },
@@ -215,7 +277,7 @@ export function DeskReconfigureTab({
             ? `Note: ${ops.siblingDesks.length} sibling desk(s) share this same Morpho Midnight maker position.`
             : undefined
         }
-        confirmLabel="Confirm & re-ship"
+        confirmLabel={saved ? 'Check & resume' : 'Confirm & re-ship'}
         busy={ops.busy}
         onConfirm={() => {
           setConfirmOpen(false)

@@ -166,6 +166,12 @@ export function MakerDeskManagePage() {
             </div>
           </div>
 
+          {ops.reconfiguration && tab !== 'pricing' && (
+            <button type="button" className="swiss-btn-secondary mt-6 px-4 py-2 text-[13px]" onClick={() => setTab('pricing')}>
+              Review saved pricing update →
+            </button>
+          )}
+
           <div className="mt-8 border border-hairline bg-surface">
             <Tabs value={tab} onValueChange={(v) => setTab(v as ManageTab)}>
               <TabsList aria-label="Desk management tabs" className="grid-cols-3">

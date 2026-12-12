@@ -1,15 +1,12 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { isAddressEqual, parseUnits, zeroAddress, type Address, type Hex } from 'viem'
+import { isAddressEqual, zeroAddress, type Address, type Hex } from 'viem'
 import { useActiveWallet } from './useActiveWallet'
 import type { ReceiptPayload } from '../components/shared/TxReceiptModal'
 import { aquaAbi, erc20Abi, hookAbi, midnightAbi, noteAbi } from '../lib/abis'
 import { publicClient } from '../lib/client'
-import { CHAIN, CONTRACTS, MAX_UINT128 } from '../lib/contracts'
+import { CHAIN, CONTRACTS } from '../lib/contracts'
 import {
-  computeOrderHash,
-  encodeSwapOrder,
-  encodeYieldSpaceParams,
   formatTokenAmount,
   parseAmount,
 } from '../lib/curve'
@@ -17,23 +14,15 @@ import { discoverAllDesks, loadDeskSnapshot } from '../lib/desks'
 import { friendlyError } from '../lib/errors'
 import { queryKeys } from '../lib/queryKeys'
 import { sendContractTx } from '../lib/tx'
+import { executeReconfiguration } from '../features/maker/executeReconfiguration'
+import {
+  readReconfiguration, reconfigurationKey, saveReconfiguration, useReconfiguration,
+  withReconfigurationLock, type ReconfigureInputs,
+} from '../features/maker/reconfiguration'
+
+export type { ReconfigureInputs } from '../features/maker/reconfiguration'
 
 const MAX_TICK = 6744n
-
-export interface ReconfigureInputs {
-  sensitivity: string
-  rateFloorPct: string
-  feeBps: string
-  virtualLoan: string
-  virtualNote: string
-  collateralIndex: number
-  maxDebt: string
-  maxCollateral: string
-  targetUtilizationPct: string
-  maxMintFront: string
-  maxBurnCost: string
-  autoBurn: boolean
-}
 
 export function useMakerDeskOps(hookAddress: Address) {
   const { address, chainId, isConnected, wallet, switchChainAsync } = useActiveWallet()
@@ -44,6 +33,9 @@ export function useMakerDeskOps(hookAddress: Address) {
   const [error, setError] = useState<string | null>(null)
   const [txHash, setTxHash] = useState<Hex>()
   const [receiptModal, setReceiptModal] = useState<ReceiptPayload | null>(null)
+
+  const recoveryKey = address ? reconfigurationKey(hookAddress, address) : undefined
+  const reconfiguration = useReconfiguration(recoveryKey)
 
   const isWrongChain = isConnected && chainId !== CHAIN.id
 
@@ -139,153 +131,58 @@ export function useMakerDeskOps(hookAddress: Address) {
   }
 
   async function reconfigureAndShip(inputs: ReconfigureInputs): Promise<void> {
-    if (!wallet || !address || !snap || !isMakerOwner || busy) return
+    if (!wallet || !address || !snap || !isMakerOwner || busy || isWrongChain || !recoveryKey) return
     setBusy(true)
     setError(null)
     setStatus('')
     setTxHash(undefined)
 
     try {
-      const loanDec = snap.loanToken.decimals
-      const collOpt = snap.collateralOptions[inputs.collateralIndex] ?? snap.collateralOptions[0]
-      const collDec = collOpt.token.decimals
-
-      const sensWad = parseAmount(inputs.sensitivity, 18)
-      const floorWad = parseUnits((Number(inputs.rateFloorPct) / 100).toFixed(6), 18)
-      const feeNum = Number(inputs.feeBps)
-      const pricingData = encodeYieldSpaceParams({
-        sensitivity: sensWad,
-        rateFloor: floorWad,
-        feeBps: feeNum,
+      await withReconfigurationLock(recoveryKey, async () => {
+        const result = await executeReconfiguration({ wallet, address, snap, inputs, recoveryKey, setStatus, setTxHash })
+        if (result.hash) {
+          setReceiptModal({
+            title: 'Strategy updated & live',
+            subtitle: 'Hook reconfigured and registered on 1inch Aqua.',
+            hash: result.hash,
+            rows: [
+              { label: 'New strategy hash', value: result.live.strategyHash },
+              { label: 'Fee', value: `${(Number(result.inputs.feeBps) / 100).toFixed(2)}%` },
+              { label: 'Budgets', value: `${result.inputs.virtualLoan} ${snap.loanToken.symbol} / ${result.inputs.virtualNote} ${snap.noteToken.symbol}` },
+            ],
+          })
+        }
+        setStatus('Reconfiguration confirmed on the hook and Aqua.')
       })
-
-      const vLoan = parseAmount(inputs.virtualLoan, loanDec)
-      const vNote = parseAmount(inputs.virtualNote, loanDec)
-      if (vLoan <= 0n || vNote <= 0n) {
-        throw new Error('Virtual loan and note budgets must exceed zero.')
-      }
-
-      const dMax = parseAmount(inputs.maxDebt, loanDec)
-      const cMax = parseAmount(inputs.maxCollateral, collDec)
-      const frontMax = parseAmount(inputs.maxMintFront, loanDec)
-      const burnMax = parseAmount(inputs.maxBurnCost, loanDec)
-      const utilNum = Number(inputs.targetUtilizationPct)
-      if (!Number.isFinite(utilNum) || utilNum <= 0 || utilNum >= 100) {
-        throw new Error('Target utilization must be strictly between 0% and 100%.')
-      }
-      if (dMax > MAX_UINT128 || cMax > MAX_UINT128) {
-        throw new Error('maxDebt and maxCollateral must fit inside uint128.')
-      }
-
-      const riskConfig = {
-        maxDebt: dMax,
-        maxMintFront: frontMax,
-        maxBurnCost: burnMax,
-        collateralIndex: BigInt(inputs.collateralIndex),
-        targetUtilization: parseUnits((utilNum / 100).toFixed(6), 18),
-        maxCollateral: cMax,
-        autoBurn: inputs.autoBurn,
-      }
-
-      // 1. Deactivate if currently active
-      if (snap.desk.active) {
-        await sendContractTx({
-          wallet,
-          account: address,
-          label: 'Deactivate current strategy',
-          call: { address: hookAddress, abi: hookAbi, functionName: 'deactivate' },
-          onStatus: setStatus,
-          onHash: setTxHash,
-        })
-      }
-
-      // 2. Dock if currently registered on Aqua
-      if (snap.desk.registered) {
-        await sendContractTx({
-          wallet,
-          account: address,
-          label: 'Dock old strategy on Aqua',
-          call: {
-            address: CONTRACTS.aqua,
-            abi: aquaAbi,
-            functionName: 'dock',
-            args: [CONTRACTS.router, snap.strategyHash, [snap.loanToken.address, snap.noteAddress]],
-          },
-          onStatus: setStatus,
-          onHash: setTxHash,
-        })
-      }
-
-      // 3. Configure revised strategy
-      await sendContractTx({
-        wallet,
-        account: address,
-        label: 'Configure updated curve & risk caps',
-        call: {
-          address: hookAddress,
-          abi: hookAbi,
-          functionName: 'configure',
-          args: [
-            { note: snap.noteAddress, curve: CONTRACTS.yieldSpace, data: pricingData },
-            riskConfig,
-          ],
-        },
-        onStatus: setStatus,
-        onHash: setTxHash,
-      })
-
-      // 4. Read canonical order & hash from hook, then ship on Aqua
-      const [freshOrder, freshHash] = await Promise.all([
-        publicClient.readContract({ address: hookAddress, abi: hookAbi, functionName: 'order' }),
-        publicClient.readContract({
-          address: hookAddress,
-          abi: hookAbi,
-          functionName: 'strategyHash',
-        }),
-      ])
-      if (computeOrderHash(freshOrder) !== freshHash) {
-        throw new Error('Order hash mismatch after configure().')
-      }
-
-      const shipReceipt = await sendContractTx({
-        wallet,
-        account: address,
-        label: 'Ship updated strategy on Aqua',
-        call: {
-          address: CONTRACTS.aqua,
-          abi: aquaAbi,
-          functionName: 'ship',
-          args: [
-            CONTRACTS.router,
-            encodeSwapOrder(freshOrder),
-            [snap.loanToken.address, snap.noteAddress],
-            [vLoan, vNote],
-          ],
-        },
-        onStatus: setStatus,
-        onHash: setTxHash,
-      })
-
-      setReceiptModal({
-        title: 'Strategy updated & live',
-        subtitle: 'Hook reconfigured and re-shipped on 1inch Aqua.',
-        hash: shipReceipt.transactionHash,
-        rows: [
-          { label: 'New strategy hash', value: `${freshHash.slice(0, 10)}…` },
-          { label: 'Fee', value: `${(feeNum / 100).toFixed(2)}%` },
-          {
-            label: 'Budgets',
-            value: `${formatTokenAmount(vLoan, loanDec)} ${snap.loanToken.symbol} / ${formatTokenAmount(vNote, snap.noteToken.decimals)} ${snap.noteToken.symbol}`,
-          },
-        ],
-      })
-      setStatus('Reconfiguration confirmed.')
-      await refreshAll()
     } catch (err) {
       setError(friendlyError(err))
     } finally {
       setBusy(false)
+      await refreshAll()
     }
+  }
+
+  async function editSavedReconfiguration(action: 'discard' | 'wallet-cancelled') {
+    if (!recoveryKey || busy) return
+    const edit = () => {
+      const draft = readReconfiguration(recoveryKey)
+      if (!draft) return
+      if (Object.values(draft.attempts).some(attempt => attempt.status === 'pending')) {
+        throw new Error('Check the pending transaction before changing this update.')
+      }
+      if (action === 'wallet-cancelled' && draft.signing) {
+        delete draft.signing
+        saveReconfiguration(recoveryKey, draft)
+        setStatus('Wallet cancellation recorded. Resume to check the desk.')
+      } else if (action === 'discard' && !draft.signing) {
+        saveReconfiguration(recoveryKey, null)
+        setStatus('Saved update discarded. Confirmed actions remain on chain.')
+      }
+      setError(null)
+    }
+    try {
+      await withReconfigurationLock(recoveryKey, edit)
+    } catch (err) { setError(friendlyError(err)) }
   }
 
   async function burnNotesToCancelDebt(rawShares: string): Promise<void> {
@@ -550,6 +447,8 @@ export function useMakerDeskOps(hookAddress: Address) {
     refreshAll,
     pauseAndDock,
     reconfigureAndShip,
+    reconfiguration,
+    editSavedReconfiguration,
     burnNotesToCancelDebt,
     repaySharedDebt,
     withdrawSharedCollateral,
