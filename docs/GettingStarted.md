@@ -4,10 +4,10 @@ Lenders and borrowers can trade at different times. A market maker runs a desk t
 
 ## Try a loan
 
-1. [Open the demo](/markets?env=demo) and choose **Try with demo wallet**. Wait for test funds.
-2. Choose **Lend**, enter 1 USDC and compare the quotes. Open a desk and review the fee, minimum notes and estimated repayment.
+1. [Open the demo](/swap?env=demo) and choose **Try with demo wallet**. Select USDC, enter an amount such as 100 and choose **Get funds**.
+2. Choose **Lend**, select a maturity and enter 1 USDC. Review your estimated payout, the fee and the minimum notes you’ll receive.
 3. Approve the asset and confirm the swap. Choose **View positions** on the receipt.
-4. In Portfolio, try **Exit early** on your new note or **Redeem** on the separate matured sample.
+4. In Portfolio, try **Exit early** on your new note or **Redeem** it at maturity.
 
 Demo balances can reset. Base mainnet uses your own wallet and real assets.
 
@@ -23,7 +23,7 @@ Demo balances can reset. Base mainnet uses your own wallet and real assets.
 
 ## Economics and risks
 
-Makers set a fee and a pricing rule. A desk can issue notes against the maker’s collateral and later buy notes to repay its debt. If the second trade never comes, the maker remains exposed. Funding costs and losses can exceed fees.
+Open [Make markets](/maker) to create a desk and set your pricing and fees. A desk can issue notes against the maker’s collateral and later buy notes to repay its debt. If the second trade never comes, the maker remains exposed. Funding costs and losses can exceed fees.
 
 Borrowers and makers can face liquidation. Check collateral, spending permissions and any remaining debt, even after a failed swap. Read the [risk details](/docs/architecture#risks-and-limitations) and [whitepaper](/docs/whitepaper).
 

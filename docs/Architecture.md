@@ -33,4 +33,4 @@ Select a contract to view its full address and activity on BaseScan.
 | [Note factory](https://basescan.org/address/0xD44e3f86096F7e9B9ee143c688D9b77f2D884911) | Creates one credit note contract per market |
 | [Note ratifier](https://basescan.org/address/0x03F4b7cC154C52f19C4218efb55358Cf9B20A852) | Checks which offers the note contract can authorize |
 
-Check [Markets](/markets?env=mainnet) for available quotes.
+Check [Swap](/swap?env=mainnet) for available quotes.
