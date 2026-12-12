@@ -8,8 +8,7 @@ import {
   type WalletClient,
 } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
-import { base } from 'viem/chains'
-import { RPC_URL } from './contracts'
+import { base, foundry } from 'viem/chains'
 
 export type AppEnvironmentMode = 'mainnet' | 'demo'
 
@@ -52,7 +51,7 @@ export interface FundSandboxResponse {
 
 export interface RuntimeEnvironmentConfig {
   mode: AppEnvironmentMode
-  scopeKey: AppEnvironmentMode
+  scopeKey: string
   label: string
   rpcUrl: string
   explorerUrl: string
@@ -74,14 +73,37 @@ function trimTrailingSlash(url: string): string {
 }
 
 export function getMainnetRpcUrl(): string {
-  return RPC_URL
+  return import.meta.env.VITE_BASE_RPC_URL?.trim() || 'https://base-rpc.publicnode.com'
+}
+
+export function isLocalApp() {
+  return typeof window !== 'undefined' &&
+    ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname)
+}
+
+function getDemoChain() {
+  if (!isLocalApp()) return base
+  return {
+    ...foundry,
+    name: 'Local Base fork',
+    rpcUrls: { default: { http: [getDemoRpcBaseUrl()] } },
+  }
+}
+
+export function getActiveChain() {
+  return currentMode === 'demo' ? getDemoChain() : base
 }
 
 export function getDemoRpcBaseUrl(): string {
+  if (isLocalApp()) {
+    const port = import.meta.env.VITE_LOCAL_DEMO_GATEWAY_PORT || '8787'
+    return `http://127.0.0.1:${port}`
+  }
   return trimTrailingSlash(import.meta.env.VITE_DEMO_RPC_URL?.trim() || DEFAULT_DEMO_RPC_URL)
 }
 
 export function getDemoExplorerBaseUrl(): string {
+  if (isLocalApp()) return ''
   return trimTrailingSlash(
     import.meta.env.VITE_DEMO_EXPLORER_URL?.trim() || DEFAULT_DEMO_EXPLORER_URL,
   )
@@ -110,7 +132,7 @@ function resolveInitialMode(): AppEnvironmentMode {
   } catch {
     // Ignore URL or sessionStorage read failures.
   }
-  return 'mainnet'
+  return isLocalApp() ? 'demo' : 'mainnet'
 }
 
 let currentMode: AppEnvironmentMode = resolveInitialMode()
@@ -121,7 +143,7 @@ export function getRuntimeEnvironment(): RuntimeEnvironmentConfig {
     const demoBase = getDemoRpcBaseUrl()
     return {
       mode: 'demo',
-      scopeKey: 'demo',
+      scopeKey: isLocalApp() ? `local-demo:${demoBase}:${currentManifest?.seededAt ?? 'loading'}` : 'demo',
       label: 'Demo Sandbox',
       rpcUrl: demoBase,
       explorerUrl: getDemoExplorerBaseUrl(),
@@ -203,6 +225,9 @@ export async function fetchDemoManifest(signal?: AbortSignal): Promise<DemoManif
   if (!res.ok || !data || !data.deskA?.hook) {
     throw new Error(data?.error || 'Demo sandbox manifest is currently unavailable.')
   }
+  if (data.chainId !== getDemoChain().id) {
+    throw new Error('The demo manifest belongs to a different chain.')
+  }
   return data
 }
 
@@ -274,7 +299,7 @@ export function createDemoWalletClient(privateKey: Hex): {
   }
   const wallet = createWalletClient({
     account,
-    chain: base,
+    chain: getDemoChain(),
     transport,
   })
   sandboxWallets.add(wallet)

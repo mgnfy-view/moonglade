@@ -1,15 +1,16 @@
 import type { Address, Hex } from 'viem'
 import { base } from 'viem/chains'
-import { getActiveExplorerBaseUrl } from './environment'
+import { getActiveChain, getActiveExplorerBaseUrl } from './environment'
 
-export const LOCAL_FORK = import.meta.env.DEV && import.meta.env.VITE_LOCAL_FORK === '1'
-export const RPC_URL = LOCAL_FORK ? `http://127.0.0.1:${Number(import.meta.env.VITE_FORK_RPC_PORT || 8545)}` : import.meta.env.VITE_BASE_RPC_URL || 'https://base-rpc.publicnode.com'
-export const CHAIN = LOCAL_FORK ? {
-  ...base, id: 31337, name: 'Moonglade local fork',
-  rpcUrls: { default: { http: [RPC_URL] } }, blockExplorers: undefined,
-} : base
+// Switching environments opens a new document, so these bindings are fixed per page.
+export const CHAIN = getActiveChain()
+export const LOCAL_FORK = CHAIN.id === 31337
 // The cloned market was initialized on Base before the fork.
 export const MARKET_CHAIN_ID = base.id
+
+export function supportsMarketChain(chainId: bigint) {
+  return chainId === BigInt(MARKET_CHAIN_ID) || (LOCAL_FORK && chainId === BigInt(CHAIN.id))
+}
 
 export const CONTRACTS = {
   factory: '0xD44e3f86096F7e9B9ee143c688D9b77f2D884911',
@@ -53,9 +54,11 @@ export type TradeMode = 'lend' | 'borrow' | 'sell'
 export type DeskTab = TradeMode | 'redeem'
 
 export function explorerAddressUrl(address: string): string {
-  return `${getActiveExplorerBaseUrl()}/address/${address}`
+  const explorer = getActiveExplorerBaseUrl()
+  return explorer ? `${explorer}/address/${address}` : ''
 }
 
 export function explorerTxUrl(hash: string): string {
-  return `${getActiveExplorerBaseUrl()}/tx/${hash}`
+  const explorer = getActiveExplorerBaseUrl()
+  return explorer ? `${explorer}/tx/${hash}` : ''
 }

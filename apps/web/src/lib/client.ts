@@ -1,6 +1,6 @@
 import { createPublicClient, http } from 'viem'
 import { CHAIN } from './contracts'
-import { getRuntimeEnvironment, type AppEnvironmentMode } from './environment'
+import { getRuntimeEnvironment } from './environment'
 
 function createScopedClient(rpcUrl: string) {
   return createPublicClient({
@@ -15,7 +15,7 @@ function createScopedClient(rpcUrl: string) {
 
 export type MoongladePublicClient = ReturnType<typeof createScopedClient>
 
-const clientCache = new Map<AppEnvironmentMode, { rpcUrl: string; client: MoongladePublicClient }>()
+const clientCache = new Map<string, { rpcUrl: string; client: MoongladePublicClient }>()
 
 export function getPublicClient(): MoongladePublicClient {
   const env = getRuntimeEnvironment()

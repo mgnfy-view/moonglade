@@ -3,12 +3,13 @@ import { formatUnits, type Hex } from 'viem'
 import { TokenIcon } from '../../../components/shared/TokenIcon'
 import { TxStepper } from '../../../components/shared/TxStepper'
 import { WalletSlot } from '../../../components/shared/WalletSlot'
+import { ContractAddress } from '../../../components/shared/ContractAddress'
 import { CollapsibleSection } from '../../../components/ui/CollapsibleSection'
 import { ConfirmActionDialog } from '../../../components/ui/ConfirmActionDialog'
 import { PanelSkeleton } from '../../../components/ui/Skeleton'
 import type { useDeskTrade } from '../../../hooks/useDeskTrade'
-import { explorerAddressUrl, explorerTxUrl, LOCAL_FORK, type TradeMode } from '../../../lib/contracts'
-import { formatCountdown, formatDateUtc, formatTokenAmount, shortAddress } from '../../../lib/curve'
+import { explorerTxUrl, LOCAL_FORK, type TradeMode } from '../../../lib/contracts'
+import { formatCountdown, formatDateUtc, formatTokenAmount } from '../../../lib/curve'
 import { executionApr } from '../../../lib/desks'
 
 export function DeskTradeForm({
@@ -369,26 +370,12 @@ export function DeskTradeForm({
 
               <div className="flex items-center justify-between gap-4">
                 <span>Desk hook</span>
-                <a
-                  href={explorerAddressUrl(snap.hookAddress)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="font-mono text-link"
-                >
-                  {shortAddress(snap.hookAddress)} ↗
-                </a>
+                <ContractAddress address={snap.hookAddress} />
               </div>
 
               <div className="flex items-center justify-between gap-4">
                 <span>Note token</span>
-                <a
-                  href={explorerAddressUrl(snap.noteAddress)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="font-mono text-link"
-                >
-                  {shortAddress(snap.noteAddress)} ↗
-                </a>
+                <ContractAddress address={snap.noteAddress} />
               </div>
             </div>
           </CollapsibleSection>

@@ -1,4 +1,3 @@
-import { LOCAL_FORK } from '../../lib/contracts'
 import { useEffect, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import * as Dialog from '@radix-ui/react-dialog'
@@ -8,7 +7,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { APP_NAV_ITEMS } from '../../content/landing'
 import { LANDING_SECTIONS, useLandingScroll } from '../../hooks/useSectionScroll'
 import { explorerAddressUrl } from '../../lib/contracts'
-import { getActiveDefaultDeskHook, getActiveExplorerBaseUrl } from '../../lib/environment'
+import { getActiveDefaultDeskHook, getActiveExplorerBaseUrl, isLocalApp } from '../../lib/environment'
 import { useEnvironment } from '../../theme/EnvironmentProvider'
 import { BrandWordmark } from '../shared/BrandWordmark'
 import { CommandPalette } from '../shared/CommandPalette'
@@ -78,7 +77,6 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-svh flex-col bg-canvas text-ink">
-      {LOCAL_FORK && <p className="bg-accent px-4 py-1 text-center text-xs text-white">Development · Local Base fork · Chain 31337</p>}
       <header className="border-b border-hairline bg-canvas">
         <div className="mx-auto flex h-[68px] max-w-[var(--container-max)] items-center justify-between gap-4 px-[var(--page-gutter)] md:h-[76px]">
           <BrandWordmark />
@@ -165,7 +163,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
             <ThemeToggle compact />
 
-            {isAppRoute && !LOCAL_FORK && (
+            {isAppRoute && (
               <div
                 role="group"
                 aria-label="Network environment"
@@ -295,7 +293,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   </nav>
 
                   <div className="mt-auto space-y-3">
-                    {isAppRoute && !LOCAL_FORK && (
+                    {isAppRoute && (
                       <div
                         role="group"
                         aria-label="Mobile network environment"
@@ -304,7 +302,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                         <button
                           type="button"
                           aria-pressed={mode === 'mainnet'}
-                  onClick={() => handleSwitchMode('mainnet')}
+                          onClick={() => handleSwitchMode('mainnet')}
                           className={`rounded-[2px] py-2 text-xs font-medium transition-colors ${
                             mode === 'mainnet'
                               ? 'bg-ink text-canvas'
@@ -316,14 +314,14 @@ export function AppShell({ children }: { children: ReactNode }) {
                         <button
                           type="button"
                           aria-pressed={mode === 'demo'}
-                  onClick={() => handleSwitchMode('demo')}
+                          onClick={() => handleSwitchMode('demo')}
                           className={`rounded-[2px] py-2 text-xs font-medium transition-colors ${
                             mode === 'demo'
                               ? 'bg-accent text-accent-on'
                               : 'text-ink-secondary hover:text-ink'
                           }`}
                         >
-                          Demo Sandbox
+                          Demo
                         </button>
                       </div>
                     )}
@@ -349,16 +347,16 @@ export function AppShell({ children }: { children: ReactNode }) {
       {isAppRoute && (isDemo
         ? <DemoControlBar onExit={() => handleSwitchMode('mainnet')} />
         : <div className="border-b border-hairline bg-surface px-[var(--page-gutter)] py-2 text-xs font-medium">
-            {LOCAL_FORK ? 'Local development fork · Test funds' : 'Base Mainnet · Real funds'}
+            Base Mainnet · Real funds
           </div>)}
       <ConfirmActionDialog
         open={destination !== null}
         onOpenChange={(open) => { if (!open) setDestination(null) }}
-        title={destination === 'demo' ? 'Enter Demo Sandbox?' : 'Switch to Base Mainnet?'}
+        title={destination === 'demo' ? 'Enter Demo?' : 'Switch to Base Mainnet?'}
         description={destination === 'demo'
-          ? 'Use a separate demo wallet and test funds on the hosted Base fork.'
+          ? `Use a separate demo wallet and test funds on the ${isLocalApp() ? 'local' : 'hosted'} Base fork.`
           : 'Your connected wallet will sign transactions on Base Mainnet using real funds.'}
-        confirmLabel={destination === 'demo' ? 'Enter Demo Sandbox' : 'Enter Base Mainnet'}
+        confirmLabel={destination === 'demo' ? 'Enter Demo' : 'Enter Base Mainnet'}
         tone={destination === 'mainnet' ? 'warning' : 'default'}
         onConfirm={enterEnvironment}
       />
@@ -463,15 +461,17 @@ export function AppShell({ children }: { children: ReactNode }) {
               <span>GitHub</span>
               <ArrowUpRight size={12} aria-hidden="true" />
             </a>
-            <a
-              href={deskExplorer}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 hover:text-ink"
-            >
-              <span>{isDemo ? 'Demo Explorer' : 'Base Explorer'}</span>
-              <ArrowUpRight size={12} aria-hidden="true" />
-            </a>
+            {deskExplorer && (
+              <a
+                href={deskExplorer}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 hover:text-ink"
+              >
+                <span>{isDemo ? 'Demo Explorer' : 'Base Explorer'}</span>
+                <ArrowUpRight size={12} aria-hidden="true" />
+              </a>
+            )}
           </nav>
         </div>
       </footer>

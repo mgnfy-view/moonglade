@@ -1,6 +1,7 @@
 import { ArrowUpRight, Coins, FlaskConical, RefreshCw, RotateCcw } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useActiveWallet } from '../../hooks/useActiveWallet'
+import { CHAIN, LOCAL_FORK } from '../../lib/contracts'
 import { useEnvironment } from '../../theme/EnvironmentProvider'
 
 export function DemoControlBar({ onExit }: { onExit: () => void }) {
@@ -34,7 +35,7 @@ export function DemoControlBar({ onExit }: { onExit: () => void }) {
         <div className="flex flex-wrap items-center gap-3">
           <span className="inline-flex items-center gap-1.5 rounded-[var(--radius-xs)] border border-accent/40 bg-accent-soft px-2 py-0.5 font-mono text-[11px] font-medium text-accent">
             <FlaskConical size={12} aria-hidden="true" />
-            <span>Demo Sandbox · Base Fork</span>
+            <span>{LOCAL_FORK ? `Demo · Local Base fork · Chain ${CHAIN.id}` : 'Demo Sandbox · Base Fork'}</span>
           </span>
 
           {manifestLoading ? (
@@ -121,15 +122,17 @@ export function DemoControlBar({ onExit }: { onExit: () => void }) {
             </>
           )}
 
-          <a
-            href={explorerUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex min-h-[32px] items-center gap-1 rounded-[var(--radius-xs)] border border-hairline bg-canvas px-2.5 py-1 font-medium text-ink-secondary transition-colors hover:border-accent hover:text-ink"
-          >
-            <span>Otterscan</span>
-            <ArrowUpRight size={12} aria-hidden="true" />
-          </a>
+          {explorerUrl && (
+            <a
+              href={explorerUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex min-h-[32px] items-center gap-1 rounded-[var(--radius-xs)] border border-hairline bg-canvas px-2.5 py-1 font-medium text-ink-secondary transition-colors hover:border-accent hover:text-ink"
+            >
+              <span>Otterscan</span>
+              <ArrowUpRight size={12} aria-hidden="true" />
+            </a>
+          )}
 
           <button
             type="button"

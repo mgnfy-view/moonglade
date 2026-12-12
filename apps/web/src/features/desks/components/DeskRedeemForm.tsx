@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { formatUnits } from 'viem'
 import { WalletSlot } from '../../../components/shared/WalletSlot'
+import { ContractAddress } from '../../../components/shared/ContractAddress'
 import { CollapsibleSection } from '../../../components/ui/CollapsibleSection'
 import { ConfirmActionDialog } from '../../../components/ui/ConfirmActionDialog'
 import { PanelSkeleton } from '../../../components/ui/Skeleton'
 import type { useNoteRedeem } from '../../../hooks/useNoteRedeem'
-import { explorerAddressUrl } from '../../../lib/contracts'
-import { formatCountdown, formatDateUtc, formatTokenAmount, shortAddress } from '../../../lib/curve'
+import { formatCountdown, formatDateUtc, formatTokenAmount } from '../../../lib/curve'
 
 export function DeskRedeemForm({
   redeem,
@@ -203,14 +203,7 @@ export function DeskRedeemForm({
 
               <div className="flex items-center justify-between gap-4">
                 <span>Note contract</span>
-                <a
-                  href={explorerAddressUrl(redeem.state.noteAddress)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="font-mono text-link"
-                >
-                  {shortAddress(redeem.state.noteAddress)} ↗
-                </a>
+                <ContractAddress address={redeem.state.noteAddress} />
               </div>
             </div>
           </CollapsibleSection>

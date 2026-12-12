@@ -1,7 +1,8 @@
 import { useState } from 'react'
+import { ContractAddress } from '../../../components/shared/ContractAddress'
 import { CollapsibleSection } from '../../../components/ui/CollapsibleSection'
-import { CONTRACTS, explorerAddressUrl, WAD } from '../../../lib/contracts'
-import { formatTokenAmount, shortAddress } from '../../../lib/curve'
+import { CONTRACTS, WAD } from '../../../lib/contracts'
+import { formatTokenAmount } from '../../../lib/curve'
 import type { DeskSnapshot } from '../../../lib/desks'
 
 export function DeskOverviewTab({ snap }: { snap: DeskSnapshot }) {
@@ -55,36 +56,15 @@ export function DeskOverviewTab({ snap }: { snap: DeskSnapshot }) {
         <div className="mt-3 space-y-2 border-t border-hairline pt-3 text-[12px] text-ink-muted">
           <div className="flex justify-between">
             <span>Desk hook</span>
-            <a
-              href={explorerAddressUrl(snap.hookAddress)}
-              target="_blank"
-              rel="noreferrer"
-              className="font-mono text-link"
-            >
-              {shortAddress(snap.hookAddress)} ↗
-            </a>
+            <ContractAddress address={snap.hookAddress} />
           </div>
           <div className="flex justify-between">
             <span>Canonical mgNOTE</span>
-            <a
-              href={explorerAddressUrl(snap.noteAddress)}
-              target="_blank"
-              rel="noreferrer"
-              className="font-mono text-link"
-            >
-              {shortAddress(snap.noteAddress)} ↗
-            </a>
+            <ContractAddress address={snap.noteAddress} />
           </div>
           <div className="flex justify-between">
             <span>Aqua router</span>
-            <a
-              href={explorerAddressUrl(CONTRACTS.aqua)}
-              target="_blank"
-              rel="noreferrer"
-              className="font-mono text-link"
-            >
-              {shortAddress(CONTRACTS.aqua)} ↗
-            </a>
+            <ContractAddress address={CONTRACTS.aqua} />
           </div>
           <div className="flex justify-between">
             <span>Midnight authorizations</span>

@@ -10,7 +10,7 @@ import {
   routerAbi,
 } from '../../lib/abis'
 import { publicClient } from '../../lib/client'
-import { CONTRACTS, MARKET_CHAIN_ID, MATURITY_BUFFER_SECONDS, WAD, ZERO_BYTES32 } from '../../lib/contracts'
+import { CONTRACTS, supportsMarketChain, MATURITY_BUFFER_SECONDS, WAD, ZERO_BYTES32 } from '../../lib/contracts'
 import { decodeYieldSpaceParams } from '../../lib/curve'
 import { scanDeskHistory, validateHookCode } from '../../lib/discovery'
 import { getRuntimeEnvironment } from '../../lib/environment'
@@ -128,8 +128,8 @@ export async function loadMidnightMarket(marketId: Hex): Promise<{
   ])
 
   let ineligibleReason: string | null = null
-  if (market.chainId !== BigInt(MARKET_CHAIN_ID)) {
-    ineligibleReason = `Market targets chain ${market.chainId.toString()}, expected ${MARKET_CHAIN_ID}.`
+  if (!supportsMarketChain(market.chainId)) {
+    ineligibleReason = `Market targets unsupported chain ${market.chainId.toString()}.`
   } else if (!isAddressEqual(market.midnight, CONTRACTS.midnight)) {
     ineligibleReason = 'Market belongs to a different Midnight deployment.'
   } else if (market.enterGate !== zeroAddress || market.liquidatorGate !== zeroAddress) {
@@ -271,7 +271,7 @@ export async function loadDeskSnapshot(
       }),
     ])
 
-  if (!isAddressEqual(market.loanToken, loanTokenAddr) || market.chainId !== BigInt(MARKET_CHAIN_ID)) {
+  if (!isAddressEqual(market.loanToken, loanTokenAddr) || !supportsMarketChain(market.chainId)) {
     throw new Error('Note market metadata does not match this hook and network.')
   }
 

@@ -3,14 +3,15 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { RainbowKitProvider, connectorsForWallets, darkTheme, lightTheme } from '@rainbow-me/rainbowkit'
 import { injectedWallet, metaMaskWallet, rabbyWallet, walletConnectWallet } from '@rainbow-me/rainbowkit/wallets'
 import { MotionConfig } from 'motion/react'
+import type { Chain } from 'viem'
 import { WagmiProvider, createConfig, http } from 'wagmi'
-import { mock } from 'wagmi/connectors'
-import { CHAIN, LOCAL_FORK, RPC_URL } from './lib/contracts'
+import { CHAIN } from './lib/contracts'
 import { getRuntimeEnvironment } from './lib/environment'
 import { EnvironmentProvider } from './theme/EnvironmentProvider'
 import { ThemeProvider, useTheme } from './theme/ThemeProvider'
 
-const sandboxMode = getRuntimeEnvironment().mode === 'demo'
+const environment = getRuntimeEnvironment()
+const sandboxMode = environment.mode === 'demo'
 const projectId = import.meta.env.VITE_WALLETCONNECT_PROJECT_ID?.trim() || ''
 const connectors = sandboxMode ? [] : connectorsForWallets(
   [
@@ -24,12 +25,13 @@ const connectors = sandboxMode ? [] : connectorsForWallets(
   { appName: 'Moonglade', projectId },
 )
 
-export const walletConfig = createConfig({
-  chains: [CHAIN],
-  connectors: LOCAL_FORK ? [mock({accounts:['0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266']}), ...connectors] : connectors,
+const chains: [Chain] = [CHAIN]
+const walletConfig = createConfig({
+  chains,
+  connectors,
   multiInjectedProviderDiscovery: !sandboxMode,
   transports: {
-    [CHAIN.id]: http(RPC_URL),
+    [CHAIN.id]: http(environment.rpcUrl),
   },
 })
 

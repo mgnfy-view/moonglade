@@ -1,12 +1,12 @@
 import { decodeAbiParameters, getAddress, isAddressEqual, keccak256, parseAbiParameters, parseAbiItem, slice, type Address, type Hex } from 'viem'
 import { CHAIN, CONTRACTS, LOCAL_FORK } from './contracts'
 import { publicClient } from './client'
-import { getRuntimeEnvironment, type AppEnvironmentMode } from './environment'
+import { getRuntimeEnvironment } from './environment'
 import { immutableOffsets, runtimeHash } from './artifacts/hookRuntime'
 
 export const discoveryStart = LOCAL_FORK ? 54_118_783 : 54_081_085
 const batch = 2000
-function getStoreKey(scopeKey: AppEnvironmentMode) {
+function getStoreKey(scopeKey: string) {
   return `moonglade-history-v2:${scopeKey}:${CHAIN.id}:${CONTRACTS.router}`
 }
 const shipped = parseAbiItem('event Shipped(address maker,address app,bytes32 strategyHash,bytes strategy)')
@@ -56,7 +56,7 @@ interface Index {
   notes: Address[]
 }
 export type DeskHistory = Awaited<ReturnType<typeof scan>>
-const activeScans = new Map<AppEnvironmentMode, Promise<DeskHistory>>()
+const activeScans = new Map<string, Promise<DeskHistory>>()
 
 async function readRange(from: number, to: number) {
   const range = {fromBlock: BigInt(from), toBlock: BigInt(to), strict: true} as const
@@ -78,7 +78,7 @@ async function readRange(from: number, to: number) {
   return {events, notes: notes.map(log => log.args._wrapper)}
 }
 
-async function scan(scopeKey: AppEnvironmentMode) {
+async function scan(scopeKey: string) {
   const storeKey = getStoreKey(scopeKey)
   const head = await publicClient.getBlock()
   const tip = Number(head.number)
