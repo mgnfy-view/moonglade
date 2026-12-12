@@ -1,23 +1,33 @@
+import { PositionCard } from '../features/portfolio/components/PositionCard'
+import { TokenIcon } from '../components/shared/TokenIcon'
 import { useMemo, useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Plus, RefreshCw } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { isAddress, isAddressEqual, type Address } from 'viem'
 import { useActiveWallet } from '../hooks/useActiveWallet'
 import { StatusBadge } from '../components/shared/StatusBadge'
 import { WalletSlot } from '../components/shared/WalletSlot'
 import { Modal } from '../components/ui/Modal'
-import { KpiStripSkeleton, PanelSkeleton } from '../components/ui/Skeleton'
+import { PanelSkeleton } from '../components/ui/Skeleton'
 import { BorrowPositionCard } from '../features/portfolio/components/BorrowPositionCard'
 import { RedeemNoteModal } from '../features/portfolio/components/RedeemNoteModal'
 import { loadPortfolioPositions, type PortfolioPositions } from '../features/portfolio/positions'
-import { formatDateUtc, formatTokenAmount, formatTokenTotals } from '../lib/curve'
+import { formatDateUtc, formatTokenAmount } from '../lib/curve'
 import { registerKnownNoteAddress, type DeskSnapshot } from '../lib/desks'
 import { queryKeys } from '../lib/queryKeys'
 import { useEnvironment } from '../theme/EnvironmentProvider'
 
-
 export function PortfolioPage() {
+  return (
+    <main className="mx-auto max-w-[960px] px-4 py-7 sm:px-6 sm:py-10">
+      <h1 className="mb-8 text-[34px] font-medium leading-[1.08] tracking-[-0.025em] sm:text-[42px]">Portfolio</h1>
+      <Positions />
+    </main>
+  )
+}
+
+function Positions() {
   const { address, isConnected } = useActiveWallet()
   const { isDemo } = useEnvironment()
   const queryClient = useQueryClient()
@@ -63,12 +73,8 @@ export function PortfolioPage() {
     }
     return [...markets.values()].filter(note =>
       note.user.debt > 0n || note.user.postedCollaterals.some(amount => amount > 0n))
+      .sort((a, b) => Number(b.user.debt > 0n) - Number(a.user.debt > 0n) || a.maturity - b.maturity)
   }, [notes, staleNotes])
-
-  const totalNotesDisplay = isConnected && (complete || activeLending.length)
-    ? formatTokenTotals(activeLending.map(n => ({ token: n.noteToken, amount: n.user.noteBalance }))) : '—'
-  const totalDebtDisplay = isConnected && (complete || activeBorrowing.some(n => n.user.debt > 0n))
-    ? formatTokenTotals(activeBorrowing.map(n => ({ token: n.loanToken, amount: n.user.debt }))) : '—'
 
   function refresh() {
     void portfolioQuery.refetch()
@@ -93,81 +99,20 @@ export function PortfolioPage() {
   }
 
   return (
-    <div className="mx-auto max-w-[960px] px-4 py-7 sm:px-6 sm:py-10">
-      <header className="flex flex-col gap-6 border-b border-hairline pb-6 md:flex-row md:items-end md:justify-between">
-        <div>
-          <h1 className="text-[34px] font-medium leading-[1.08] tracking-[-0.025em] text-ink sm:text-[42px]">
-            Your portfolio
-          </h1>
-          <p className="mt-2.5 max-w-[54ch] text-[15px] leading-[1.55] text-ink-muted">
-            Manage your notes, debt and collateral.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-3">
-          {isConnected && <button
-            type="button"
-            onClick={refresh}
-            disabled={loading || portfolioQuery.isFetching}
-            aria-label="Refresh portfolio"
-            className="swiss-btn-secondary px-3 py-2 text-[13px]"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${portfolioQuery.isFetching ? 'animate-spin' : ''}`} />
-          </button>}
-
-          <button
-            type="button"
-            onClick={() => setTrackOpen(true)}
-            className="swiss-btn-secondary px-4 py-2 text-[13px]"
-          >
-            <Plus className="h-3.5 w-3.5" strokeWidth={1.6} />
-            Track note
-          </button>
-
-          <Modal
-            open={trackOpen}
-            onOpenChange={setTrackOpen}
-            title="Track note contract"
-            description="Add any MoongladeNote contract address to monitor its balance and maturity."
-          >
-            <form onSubmit={handleTrackNote} className="space-y-4">
-              <div>
-                <label
-                  htmlFor="track-note-address"
-                  className="block font-mono text-[11px] uppercase tracking-[0.12em] text-ink-muted"
-                >
-                  Note address
-                </label>
-                <input
-                  id="track-note-address"
-                  type="text"
-                  value={trackAddress}
-                  onChange={(e) => {
-                    setTrackAddress(e.target.value)
-                    setTrackError(null)
-                  }}
-                  placeholder="0x..."
-                  className="mt-2 h-11 w-full border border-hairline bg-canvas px-3 font-mono text-[13px] text-ink outline-none focus:border-ink"
-                />
-                {trackError && (
-                  <p className="mt-2 text-[12px] text-[var(--color-danger)]">{trackError}</p>
-                )}
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setTrackOpen(false)}
-                  className="swiss-btn-secondary px-4 py-2 text-[13px]"
-                >
-                  Cancel
-                </button>
-                <button type="submit" className="swiss-btn-primary px-5 py-2 text-[13px]">
-                  Add note
-                </button>
-              </div>
-            </form>
-          </Modal>
-        </div>
+    <div>
+      <header className="flex flex-wrap items-center justify-between gap-4">
+        <h2 id="lending-heading" className="text-[18px] font-medium tracking-tight text-ink">
+          {isConnected ? 'Lending' : 'Your positions'}
+        </h2>
+        {isConnected && <button
+          type="button"
+          onClick={refresh}
+          disabled={loading || portfolioQuery.isFetching}
+          aria-label="Refresh portfolio"
+          className="swiss-btn-secondary px-3 py-2 text-[13px]"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${portfolioQuery.isFetching ? 'animate-spin' : ''}`} />
+        </button>}
       </header>
 
       {isConnected && !loading && !complete && (
@@ -181,7 +126,7 @@ export function PortfolioPage() {
               {data?.discoveryIncomplete && 'Desk discovery is incomplete. '}
               {!!data?.failedNotes.length && `${data.failedNotes.length} tracked note balance read${data.failedNotes.length === 1 ? '' : 's'} failed. `}
               {status === 'stale' ? 'Showing the last verified balances.' :
-                status === 'partial' ? 'Totals cover the positions shown.' : 'Wallet balances could not be verified.'}
+                status === 'partial' ? 'Some positions may be missing.' : 'Wallet balances could not be verified.'}
             </p>
           </div>
           <button type="button" className="swiss-btn-secondary px-4 py-2 text-[13px]"
@@ -191,45 +136,19 @@ export function PortfolioPage() {
         </div>
       )}
 
-      {!isConnected ? null : loading ? (
-        <div className="mt-8">
-          <KpiStripSkeleton columns={2} />
-        </div>
-      ) : (
-        <div className="mt-8 grid grid-cols-1 border border-hairline bg-surface sm:grid-cols-2">
-          <div className="border-b border-hairline p-6 sm:border-b-0 sm:border-r">
-            <p className="text-[11px] uppercase tracking-[0.12em] text-ink-muted">
-              {isConnected && !complete ? 'Notes shown' : 'Total mgNOTE balance'}
-            </p>
-            <p className="mt-2 text-[28px] font-medium tracking-tight text-ink tabular-nums">
-              {totalNotesDisplay}
-            </p>
-          </div>
-          <div className="p-6">
-            <p className="text-[11px] uppercase tracking-[0.12em] text-ink-muted">
-              {isConnected && !complete ? 'Debt shown' : 'Total debt'}
-            </p>
-            <p className="mt-2 text-[28px] font-medium tracking-tight text-ink tabular-nums">
-              {totalDebtDisplay}
-            </p>
-          </div>
-        </div>
-      )}
-
       {!isConnected ? (
         <div className="mt-8 flex flex-col items-start justify-between gap-4 border border-hairline bg-surface p-7 sm:flex-row sm:items-center">
           <div>
-            <p className="text-[15px] font-medium text-ink">{isDemo ? 'Try redeeming a note' : 'Connect wallet to view balances'}</p>
+            <p className="text-[15px] font-medium text-ink">{isDemo ? 'Try a demo wallet' : 'Connect wallet to view balances'}</p>
             <p className="mt-1 text-[13px] text-ink-muted">
-              {isDemo ? 'Choose Try with demo wallet above to receive a matured sample note.' : 'Use the wallet you lent or borrowed with on Base.'}
+              {isDemo ? 'Open Demo to choose a token and fund your wallet.' : 'Use the wallet you lent or borrowed with on Base.'}
             </p>
           </div>
           {!isDemo && <div className="shrink-0"><WalletSlot primary /></div>}
         </div>
       ) : (
         <>
-          <section className="mt-10">
-            <h2 className="text-[18px] font-medium tracking-tight text-ink">Lending</h2>
+          <section aria-labelledby="lending-heading">
             {loading ? (
               <div className="mt-4">
                 <PanelSkeleton heightClass="h-28" label="Loading lending notes" />
@@ -239,8 +158,8 @@ export function PortfolioPage() {
             ) : activeLending.length === 0 ? (
               <div className="mt-4 flex flex-col items-start justify-between gap-3 border border-hairline bg-surface p-6 sm:flex-row sm:items-center">
                 <p className="text-[14px] text-ink-muted">This wallet holds no balances in the tracked notes.</p>
-                <Link to="/markets" className="text-[13px] text-accent underline underline-offset-4">
-                  Compare lending rates →
+                <Link to="/swap" className="text-[13px] text-accent underline underline-offset-4">
+                  Lend →
                 </Link>
               </div>
             ) : (
@@ -249,18 +168,15 @@ export function PortfolioPage() {
                   const desk = findDeskForNote(note.noteAddress)
                   const stale = staleNotes.has(note.noteAddress.toLowerCase())
                   return (
-                    <article
-                      key={note.noteAddress}
-                      className="flex flex-col justify-between gap-5 border border-hairline bg-surface p-6 sm:flex-row sm:items-center"
-                    >
-                      <div>
+                    <PositionCard key={note.noteAddress} summary={
+                      <>
                         <div className="flex flex-wrap items-center gap-2.5">
                           <h3 className="text-[17px] font-medium text-ink">
-                            {note.noteToken.symbol} · {note.loanToken.symbol}
+                            <TokenIcon address={note.noteAddress} canonicalNote={note.canonical} /> {note.noteToken.symbol} · <TokenIcon address={note.loanToken.address} /> {note.loanToken.symbol}
                           </h3>
                           {stale && <StatusBadge label={`Last verified at block ${note.blockNumber}`} tone="warning" />}
                           <StatusBadge
-                            label={note.isMatured ? 'Matured' : 'Pre-maturity'}
+                            label={note.isMatured ? 'Matured' : note.isCutoff ? 'Trading closed' : 'Active'}
                             tone={note.isMatured ? 'active' : 'muted'}
                           />
                         </div>
@@ -278,28 +194,28 @@ export function PortfolioPage() {
                             <dd>{formatDateUtc(note.maturity)}</dd>
                           </div>
                         </dl>
-                      </div>
-
+                      </>
+                    }>
                       {!stale && (note.isMatured ? (
                         <button type="button" onClick={() => setRedeemTarget(note.noteAddress)}
                           className="swiss-btn-primary shrink-0 px-5 py-2 text-[13px]">
                           Redeem
                         </button>
-                      ) : desk ? (
+                      ) : desk && !note.isCutoff ? (
                         <Link to={`/desks/${desk.hookAddress}?tab=sell`} className="swiss-btn-primary shrink-0 px-4 py-2 text-[13px]">
                           Exit early
                         </Link>
                       ) : (
-                        <span className="text-sm text-ink-muted">{note.isCutoff ? 'Trading closed' : 'No open desk found'}</span>
+                        <span className="text-sm text-ink-muted">{note.isCutoff ? 'Redeem at maturity' : 'No open desk found'}</span>
                       ))}
-                    </article>
+                    </PositionCard>
                   )
                 })}
               </div>
             )}
           </section>
 
-          <section className="mt-10">
+          <section id="borrowing" className="mt-10">
             <h2 className="text-[18px] font-medium tracking-tight text-ink">Borrowing</h2>
             {loading ? (
               <div className="mt-4">
@@ -309,9 +225,9 @@ export function PortfolioPage() {
               <p className="mt-4 text-[14px] text-ink-muted">Borrowing positions could not be fully verified.</p>
             ) : activeBorrowing.length === 0 ? (
               <div className="mt-4 flex flex-col items-start justify-between gap-3 border border-hairline bg-surface p-6 sm:flex-row sm:items-center">
-                <p className="text-[14px] text-ink-muted">This wallet has no debt or posted collateral in the tracked markets.</p>
-                <Link to="/markets?mode=borrow" className="text-[13px] text-accent underline underline-offset-4">
-                  Compare borrowing rates →
+                <p className="text-[14px] text-ink-muted">No debt or collateral in tracked markets.</p>
+                <Link to="/swap?mode=borrow" className="text-[13px] text-accent underline underline-offset-4">
+                  Borrow →
                 </Link>
               </div>
             ) : (
@@ -324,6 +240,59 @@ export function PortfolioPage() {
           </section>
         </>
       )}
+
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        onClick={() => setTrackOpen(true)}
+        className="mt-5 min-h-10 text-[13px] text-ink-muted transition-colors hover:text-ink hover:underline hover:underline-offset-4"
+      >
+        Missing a position?
+      </button>
+
+      <Modal
+        open={trackOpen}
+        onOpenChange={setTrackOpen}
+        title="Track note contract"
+        description="Add any MoongladeNote contract address to monitor its balance and maturity."
+      >
+        <form onSubmit={handleTrackNote} className="space-y-4">
+          <div>
+            <label
+              htmlFor="track-note-address"
+              className="block font-mono text-[11px] uppercase tracking-[0.12em] text-ink-muted"
+            >
+              Note address
+            </label>
+            <input
+              id="track-note-address"
+              type="text"
+              value={trackAddress}
+              onChange={(e) => {
+                setTrackAddress(e.target.value)
+                setTrackError(null)
+              }}
+              placeholder="0x..."
+              className="mt-2 h-11 w-full border border-hairline bg-canvas px-3 font-mono text-[13px] text-ink outline-none focus:border-ink"
+            />
+            {trackError && (
+              <p className="mt-2 text-[12px] text-[var(--color-danger)]">{trackError}</p>
+            )}
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setTrackOpen(false)}
+              className="swiss-btn-secondary px-4 py-2 text-[13px]"
+            >
+              Cancel
+            </button>
+            <button type="submit" className="swiss-btn-primary px-5 py-2 text-[13px]">
+              Add note
+            </button>
+          </div>
+        </form>
+      </Modal>
 
       {isConnected && redeemTarget && !staleNotes.has(redeemTarget.toLowerCase()) &&
         activeLending.some(note => isAddressEqual(note.noteAddress, redeemTarget)) && (

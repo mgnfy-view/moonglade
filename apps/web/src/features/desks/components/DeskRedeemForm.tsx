@@ -1,3 +1,4 @@
+import { TokenIcon } from '../../../components/shared/TokenIcon'
 import { useState } from 'react'
 import { formatUnits } from 'viem'
 import { WalletSlot } from '../../../components/shared/WalletSlot'
@@ -92,7 +93,7 @@ export function DeskRedeemForm({
             className="w-full bg-transparent text-[38px] font-medium leading-none tracking-[-0.02em] text-ink placeholder:text-ink-muted/40 focus:outline-none tabular-nums sm:text-[44px]"
           />
           <span className="shrink-0 border border-hairline bg-canvas px-3 py-1.5 font-mono text-[12px] font-medium text-ink">
-            {redeem.state?.noteToken.symbol ?? noteSymbolFallback}
+            {redeem.state && <TokenIcon address={redeem.state.noteAddress} canonicalNote={redeem.state.canonical} />} {redeem.state?.noteToken.symbol ?? noteSymbolFallback}
           </span>
         </div>
 

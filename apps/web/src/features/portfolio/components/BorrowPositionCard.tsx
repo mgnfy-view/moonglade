@@ -1,3 +1,6 @@
+import { PositionCard } from './PositionCard'
+import { TokenIcon } from '../../../components/shared/TokenIcon'
+import { Picker } from '../../../components/ui/Picker'
 import { useState } from 'react'
 import { formatUnits } from 'viem'
 import { StatusBadge } from '../../../components/shared/StatusBadge'
@@ -23,144 +26,137 @@ export function BorrowPositionCard({ state, stale }: { state: NotePositionState;
   }
 
   return (
-    <article className="border border-hairline bg-surface p-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <>
+      <PositionCard busy={borrower.busy} summary={
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
             <h3 className="text-[17px] font-medium text-ink">
-              {state.loanToken.symbol} debt · Market {shortAddress(state.marketId)}
+              <TokenIcon address={state.loanToken.address} /> {state.loanToken.symbol} · Market {shortAddress(state.marketId)}
             </h3>
             {stale && <StatusBadge label={`Last verified at block ${state.blockNumber}`} tone="warning" />}
+            {!stale && state.isMatured && state.user.debt > 0n && <StatusBadge label="Repayment overdue" tone="danger" />}
             <StatusBadge
               label={state.user.isHealthy ? 'Healthy' : 'At risk'}
               tone={state.user.isHealthy ? 'active' : 'danger'}
             />
           </div>
-          <p className="mt-1 text-[12px] text-ink-muted tabular-nums">
-            Matures {formatDateUtc(state.maturity)} · Debt:{' '}
-            <strong className="font-medium text-ink">
-              {formatTokenAmount(state.user.debt, state.loanToken.decimals, 4)}{' '}
-              {state.loanToken.symbol}
-            </strong>
+          <dl className="mt-4 flex flex-wrap gap-x-8 gap-y-3 text-sm tabular-nums">
+            <div>
+              <dt className="text-ink-muted">Debt</dt>
+              <dd>{formatTokenAmount(state.user.debt, state.loanToken.decimals, 6)} {state.loanToken.symbol}</dd>
+            </div>
             {activeCollateral && (
-              <>
-                {' '}
-                · Collateral:{' '}
-                <strong className="font-medium text-ink">
-                  {formatTokenAmount(postedAmount, activeCollateral.token.decimals, 4)}{' '}
-                  {activeCollateral.token.symbol}
-                </strong>
-              </>
+              <div>
+                <dt className="text-ink-muted">Collateral</dt>
+                <dd><TokenIcon address={activeCollateral.token.address} /> {formatTokenAmount(postedAmount, activeCollateral.token.decimals, 6)} {activeCollateral.token.symbol}</dd>
+              </div>
             )}
-          </p>
+            <div>
+              <dt className="text-ink-muted">Maturity</dt>
+              <dd>{formatDateUtc(state.maturity)}</dd>
+            </div>
+          </dl>
         </div>
-      </div>
-
-      <fieldset disabled={stale} className="mt-5 grid gap-4 border-t border-hairline pt-4 sm:grid-cols-2 disabled:opacity-45">
-        <div>
-          <div className="flex items-center justify-between text-[12px] text-ink-muted">
-            <label htmlFor={`repay-${state.marketId}`} className="font-medium text-ink">
-              Repay debt
-            </label>
-            {state.user.debt > 0n && (
-              <button
-                type="button"
-                onClick={() =>
-                  setRepayAmount(formatUnits(state.user.debt, state.loanToken.decimals))
-                }
-                className="text-accent hover:underline"
-              >
-                Max debt
-              </button>
-            )}
-          </div>
-          <div className="mt-2 flex gap-2">
-            <input
-              id={`repay-${state.marketId}`}
-              type="text"
-              inputMode="decimal"
-              value={repayAmount}
-              onChange={(e) => setRepayAmount(e.target.value)}
-              placeholder="0.00"
-              className="h-10 min-w-0 flex-1 border border-hairline bg-canvas px-3 text-[13px] text-ink outline-none focus:border-ink tabular-nums"
-            />
-            <button
-              type="button"
-              disabled={borrower.busy || state.user.debt === 0n}
-              onClick={() => void borrower.repayDebt(repayAmount)}
-              className="swiss-btn-primary px-4 text-[12px] disabled:opacity-45"
-            >
-              Repay
-            </button>
-          </div>
-        </div>
-
-        {activeCollateral && (
+      }>
+        <fieldset disabled={stale || borrower.busy} className="grid gap-4 sm:grid-cols-2 disabled:opacity-45">
           <div>
             <div className="flex items-center justify-between text-[12px] text-ink-muted">
-              <label htmlFor={`withdraw-${state.marketId}`} className="font-medium text-ink">
-                Withdraw {activeCollateral.token.symbol}
+              <label htmlFor={`repay-${state.marketId}`} className="font-medium text-ink">
+                Repay debt
               </label>
-              <div className="flex items-center gap-2">
-                {state.collaterals.length > 1 && (
-                  <select
-                    aria-label="Collateral asset"
-                    value={collateralIndex}
-                    onChange={(e) => setCollateralIndex(Number(e.target.value))}
-                    className="border border-hairline bg-canvas px-1.5 py-0.5 text-[11px] text-ink"
-                  >
-                    {state.collaterals.map((opt) => (
-                      <option key={opt.index} value={opt.index}>
-                        {opt.token.symbol}
-                      </option>
-                    ))}
-                  </select>
-                )}
-                {postedAmount > 0n && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setWithdrawAmount(formatUnits(postedAmount, activeCollateral.token.decimals))
-                    }
-                    className="text-accent hover:underline"
-                  >
-                    Max
-                  </button>
-                )}
-              </div>
+              {state.user.debt > 0n && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setRepayAmount(formatUnits(state.user.debt, state.loanToken.decimals))
+                  }
+                  className="text-accent hover:underline"
+                >
+                  Max debt
+                </button>
+              )}
             </div>
             <div className="mt-2 flex gap-2">
               <input
-                id={`withdraw-${state.marketId}`}
+                id={`repay-${state.marketId}`}
                 type="text"
                 inputMode="decimal"
-                value={withdrawAmount}
-                onChange={(e) => setWithdrawAmount(e.target.value)}
+                value={repayAmount}
+                onChange={(e) => setRepayAmount(e.target.value)}
                 placeholder="0.00"
-                className="h-10 min-w-0 flex-1 border border-hairline bg-canvas px-3 text-[13px] text-ink outline-none focus:border-ink tabular-nums"
+                className="h-12 min-w-0 flex-1 border border-hairline bg-canvas px-3 text-[13px] text-ink outline-none focus:border-ink tabular-nums"
               />
               <button
                 type="button"
-                disabled={borrower.busy || postedAmount === 0n}
-                onClick={handleWithdrawRequest}
-                className="swiss-btn-secondary px-4 text-[12px] disabled:opacity-45"
+                disabled={borrower.busy || state.user.debt === 0n}
+                onClick={() => void borrower.repayDebt(repayAmount)}
+                className="swiss-btn-primary px-4 text-[12px] disabled:opacity-45"
               >
-                Withdraw
+                Repay
               </button>
             </div>
           </div>
-        )}
-      </fieldset>
 
-      {(borrower.error || borrower.status) && (
-        <p
-          className={`mt-3 text-[12px] ${
-            borrower.error ? 'text-[var(--color-danger)]' : 'text-ink-muted'
-          }`}
-        >
-          {borrower.error ?? borrower.status}
-        </p>
-      )}
+          {activeCollateral && (
+            <div>
+              <div className="flex items-center justify-between text-[12px] text-ink-muted">
+                <label htmlFor={`withdraw-${state.marketId}`} className="font-medium text-ink">
+                  Withdraw {activeCollateral.token.symbol}
+                </label>
+                <div className="flex items-center gap-2">
+                  {state.collaterals.length > 1 && (
+                    <Picker label="Collateral asset" value={String(collateralIndex)}
+                      className="min-h-10 border border-hairline bg-canvas px-3 text-[13px]"
+                      onChange={value => setCollateralIndex(Number(value))}
+                      options={state.collaterals.map(opt => ({ value: String(opt.index),
+                        tokens: [opt.token.address], label: opt.token.symbol }))} />
+                  )}
+                  {postedAmount > 0n && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setWithdrawAmount(formatUnits(postedAmount, activeCollateral.token.decimals))
+                      }
+                      className="text-accent hover:underline"
+                    >
+                      Max
+                    </button>
+                  )}
+                </div>
+              </div>
+              <div className="mt-2 flex gap-2">
+                <input
+                  id={`withdraw-${state.marketId}`}
+                  type="text"
+                  inputMode="decimal"
+                  value={withdrawAmount}
+                  onChange={(e) => setWithdrawAmount(e.target.value)}
+                  placeholder="0.00"
+                  className="h-12 min-w-0 flex-1 border border-hairline bg-canvas px-3 text-[13px] text-ink outline-none focus:border-ink tabular-nums"
+                />
+                <button
+                  type="button"
+                  disabled={borrower.busy || postedAmount === 0n}
+                  onClick={handleWithdrawRequest}
+                  className="swiss-btn-secondary px-4 text-[12px] disabled:opacity-45"
+                >
+                  Withdraw
+                </button>
+              </div>
+            </div>
+          )}
+        </fieldset>
+
+        {(borrower.error || borrower.status) && (
+          <p
+            className={`mt-3 text-[12px] ${
+              borrower.error ? 'text-[var(--color-danger)]' : 'text-ink-muted'
+            }`}
+          >
+            {borrower.error ?? borrower.status}
+          </p>
+        )}
+      </PositionCard>
 
       {activeCollateral && (
         <ConfirmActionDialog
@@ -201,6 +197,6 @@ export function BorrowPositionCard({ state, stale }: { state: NotePositionState;
           borrower.dismissReceipt()
         }}
       />
-    </article>
+    </>
   )
 }
