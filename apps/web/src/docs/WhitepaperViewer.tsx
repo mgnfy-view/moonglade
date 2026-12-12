@@ -8,12 +8,7 @@ export function WhitepaperViewer({ pdfUrl }: { pdfUrl: string }) {
       <div className="mb-5 flex flex-wrap items-center justify-between gap-4 border border-hairline bg-surface p-5">
         <div className="flex items-center gap-3">
           <FileText size={20} className="text-accent" aria-hidden="true" />
-          <div>
-            <div className="text-[15px] font-medium text-ink">Moonglade Whitepaper</div>
-            <div className="text-xs text-ink-muted">
-              Mechanism design, YieldSpace pricing, and Midnight settlement
-            </div>
-          </div>
+          <div className="text-[15px] font-medium text-ink">Moonglade Whitepaper</div>
         </div>
         <div className="flex flex-wrap gap-2.5">
           <a className="swiss-btn-secondary min-h-[40px] py-2" href={pdfUrl} download>
