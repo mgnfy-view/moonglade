@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node server.mjs",
     "seed": "node seed.mjs",
-    "test": "node --test rpcFilter.test.mjs"
+    "test": "node --test *.test.mjs"
   },
   "dependencies": {
     "viem": "^2.45.0"

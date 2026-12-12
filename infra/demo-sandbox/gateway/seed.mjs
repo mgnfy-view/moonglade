@@ -1,3 +1,4 @@
+import { stockFaucet } from './faucet.mjs'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import {
@@ -463,7 +464,11 @@ async function main() {
   }
 
   if (await isExistingManifestValid()) {
-    console.log(`[seed] Existing manifest at ${MANIFEST_PATH} is valid onchain. Skipping re-seed.`)
+    const existing = JSON.parse(readFileSync(MANIFEST_PATH, 'utf8'))
+    if (existing.faucetTreasury !== treasuryAccount.address || existing.chainId !== CHAIN_ID) {
+      throw new Error('Existing sandbox does not match the configured chain and treasury.')
+    }
+    await publishManifest(existing)
     return
   }
 
@@ -817,6 +822,28 @@ async function main() {
       withdrawable: withdrawableB.toString(),
     },
     contracts: CONTRACTS,
+  }
+
+  await publishManifest(manifest)
+}
+
+async function publishManifest(manifest) {
+  // Stock the isolated fork only. Never accept a source or token from the browser.
+  const source = '0xbbbbbbbbbb9cc5e90e3b3af64bdaf62c37eeffcb'
+  const info = await rpc('anvil_nodeInfo', [])
+  if (!info.forkConfig?.forkBlockNumber) throw new Error('Expected a forked Anvil node.')
+  await rpc('anvil_setBalance', [source, toHex(parseEther('2'))])
+  await rpc('anvil_impersonateAccount', [source])
+  try {
+    const forkWallet = createWalletClient({ account: source, chain, transport: http(ANVIL_URL) })
+    manifest.faucetTokens = await stockFaucet({
+      client: publicClient, midnightAbi, manifest, source,
+      transfer: (address, amount) => sendAndConfirm(forkWallet, {
+        address, abi: usdcAbi, functionName: 'transfer', args: [treasuryAccount.address, amount], gas: 300000n,
+      }),
+    })
+  } finally {
+    await rpc('anvil_stopImpersonatingAccount', [source])
   }
 
   mkdirSync(dirname(MANIFEST_PATH), { recursive: true })

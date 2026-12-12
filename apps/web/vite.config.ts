@@ -1,3 +1,4 @@
+import { localDemo } from './vite-plugins/localDemo'
 import path from 'node:path'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
@@ -5,7 +6,7 @@ import { defineConfig } from 'vite'
 import { moongladeDocsPlugin } from './vite-plugins/moongladeDocsPlugin'
 
 export default defineConfig({
-  plugins: [tailwindcss(), react(), moongladeDocsPlugin()],
+  plugins: [localDemo(), tailwindcss(), react(), moongladeDocsPlugin()],
   build: {
     rollupOptions: {
       output: {

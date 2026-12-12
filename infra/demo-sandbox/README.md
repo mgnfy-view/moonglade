@@ -5,10 +5,16 @@ Self-hosted Base mainnet fork (`chainId: 8453`) running on an Ubuntu Docker host
 - **Anvil** (`ghcr.io/foundry-rs/foundry`): Forks Base mainnet with `--steps-tracing` for Otterscan and periodic state snapshots (`/data/anvil-state.json`). Internal Docker network only.
 - **RPC + Faucet Gateway** (`./gateway`):
   - Proxies standard `eth_*`, `net_*`, `ots_*`, and `trace_*` calls to Anvil while blocking `anvil_*`, `evm_*`, `hardhat_*`, `debug_*`, `personal_*`, and unlocked signer methods.
-  - Exposes rate-limited `POST /fund` sending `0.1 ETH`, `10,000 USDC`, `5 WETH`, and `1,000` matured `mgNOTE` shares for testing redemption.
-  - Exposes `GET /manifest` describing the seeded active Desk (`deskA`) and matured/repaid Note (`noteB`).
+  - Exposes `POST /fund` accepting `address`, `tokenAddress` and a decimal string `amount`. Choose one of the manifest’s `faucetTokens` and request any positive amount covered by the demo treasury. There is no cooldown. Wallets below 0.001 ETH also receive 0.01 ETH for gas.
+  - Exposes `GET /manifest` listing faucet tokens and describing the seeded active Desk (`deskA`) and matured/repaid Note (`noteB`).
 - **Otterscan** (`otterscan/otterscan`): Lightweight block & transaction explorer served at `https://$EXPLORER_DOMAIN`.
 - **Caddy** (`caddy:2-alpine`): Terminates TLS automatically via Let's Encrypt for `rpc.140-245-31-39.sslip.io` and `explorer.140-245-31-39.sslip.io`.
+
+## Faucet discovery
+
+Each seed run refreshes the manifest, including when the existing desks are reused. The seeder reads up to ten pages of the Morpho Midnight directory for Base, checks markets on the fork and includes the configured desk markets even if the directory is unavailable. Loan tokens and collateral are deduplicated by address. The seeder skips registered Moonglade notes, unsupported token metadata and assets it cannot stock and simulate transferring. The gateway checks each request against the manifest and the current treasury balance.
+
+Publish the gateway and web client together. Refresh the manifest with the updated seeder and reload the web app. The browser submits the selected manifest address as `tokenAddress`. A symbol alone cannot identify a token.
 
 ## Server Commands
 
