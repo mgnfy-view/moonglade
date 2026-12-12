@@ -223,7 +223,6 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Dialog.Portal>
                 <Dialog.Overlay className="fixed inset-0 z-50 bg-[#050129]/60" />
                 <Dialog.Content
-                  data-lenis-prevent
                   aria-describedby={undefined}
                   className="fixed inset-y-0 right-0 z-50 flex w-[min(320px,86vw)] flex-col gap-5 border-l border-hairline bg-canvas p-5 text-ink"
                 >
@@ -442,7 +441,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         {children}
       </div>
 
-      <footer data-landing-footer className="border-t border-hairline bg-canvas">
+      <footer className="border-t border-hairline bg-canvas">
         <div className="mx-auto flex max-w-[var(--container-max)] flex-wrap items-center justify-between gap-4 px-[var(--page-gutter)] py-6 text-xs text-ink-muted">
           <span>© {new Date().getFullYear()} Moonglade · ETHGlobal Mumbai 2026</span>
           <nav className="flex flex-wrap items-center gap-5" aria-label="Footer links">

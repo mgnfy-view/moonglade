@@ -14,7 +14,7 @@ export default defineConfig({
           if (/(^|[\\/])(wagmi|viem|@wagmi|@rainbow-me|@tanstack[\\/]react-query)([\\/]|@)/.test(id)) {
             return 'vendor-web3'
           }
-          if (/(^|[\\/])(motion|framer-motion|lenis)([\\/]|@)/.test(id)) {
+          if (/(^|[\\/])(motion|framer-motion)([\\/]|@)/.test(id)) {
             return 'vendor-motion'
           }
           return undefined
