@@ -25,10 +25,10 @@ export const APP_NAV_ITEMS = [
 ] as const
 
 export const HERO_COPY = {
-  headlinePrimary: 'A market for loans',
-  headlineSecondary: 'before they mature.',
+  headlinePrimary: 'Fixed-rate loans',
+  headlineSecondary: 'with a two-way market.',
   description:
-    'Lend at a fixed rate, borrow against collateral, or sell your loan note early at an available desk quote.',
+    'Get a quote for the amount you want to lend or borrow. A maker’s desk takes the other side on Morpho Midnight. Need cash before maturity? See what a desk will pay for your note.',
   primaryCta: 'Try the demo',
   primaryTo: '/markets?env=demo',
   secondaryCta: 'Explore Base markets',
@@ -41,72 +41,72 @@ export const FLOW_SPECS: readonly FlowSpec[] = [
     label: 'Lend',
     pathLabel: 'USDC → mgNOTE',
     summary:
-      'Swap into mgNOTE to lock a fixed rate until maturity, then redeem your share of repaid Midnight credit.',
+      'Choose how much USDC to lend and see your rate before you sign. You receive mgNOTE, a transferable claim on the loan’s repayments.',
     route: '/markets?mode=lend',
-    ctaLabel: 'Lend',
+    ctaLabel: 'Compare lending quotes',
   },
   {
     id: 'borrow',
     label: 'Borrow',
     pathLabel: 'WETH collateral → USDC',
     summary:
-      'After posting collateral and setting a borrow limit, one swap opens a fixed-rate loan on your own Midnight account.',
+      'See how much you’ll owe for the USDC you need. Post WETH, approve your borrowing limit, then take the quote. The debt stays in your own Midnight account.',
     route: '/markets?mode=borrow',
-    ctaLabel: 'Borrow',
+    ctaLabel: 'Compare borrowing quotes',
   },
   {
     id: 'exit',
     label: 'Exit early',
     pathLabel: 'mgNOTE → USDC',
     summary:
-      'Sell mgNOTE back to a live desk at its available quote before the one-day pre-maturity cutoff, subject to desk liquidity.',
+      'Choose how many notes to sell and see the USDC you’ll get back. Your sale price depends on the desk’s liquidity. Trading closes 24 hours before maturity.',
     route: '/markets?mode=sell',
-    ctaLabel: 'Sell mgNOTE',
+    ctaLabel: 'Quote an early exit',
   },
 ] as const
 
 export const MATURITY_NOTE =
-  'Holding to maturity? Redeem your notes for a proportional share of repaid credit.'
+  'Holding to maturity? Redeem directly for your share of repaid credit. You don’t need a buyer.'
 
 export const MAKER_PILLARS: readonly MakerPillar[] = [
   {
-    title: 'Fees both ways',
-    body: 'Quote both lenders and borrowers with one pricing curve. Set the fee your desk charges on each fill.',
+    title: 'Earn a fee on each fill',
+    body: 'Your desk sells notes to lenders and buys notes from borrowers and exiting holders. You choose the fee on both sides.',
   },
   {
-    title: 'Nothing to pre-mint',
-    body: 'Settlement hooks mint mgNOTE during the trade against your Midnight position and can burn incoming notes to cancel maker debt.',
+    title: 'Create notes as orders fill',
+    body: 'When a lender buys more notes than you hold, the desk can mint the difference against your Midnight position. Returning notes can pay down that debt.',
   },
   {
-    title: 'Shared wallet capital',
-    body: '1inch Aqua lets multiple desks share balances held in your wallet. Cash float, collateral, allowances, and risk limits still apply.',
+    title: 'Quote multiple maturities',
+    body: 'Give each desk its own budget on 1inch Aqua. Idle assets stay in your wallet and can back quotes across several desks.',
   },
 ] as const
 
 export const FAQ_ITEMS: readonly FaqEntry[] = [
   {
-    question: 'Why use a desk instead of waiting on an order book?',
+    question: 'Who takes the other side of my trade?',
     answer:
-      'Morpho Midnight’s order book requires someone actively quoting your size and rate. Moonglade adds an AMM desk beside it so lenders, borrowers, and exiting holders can settle immediately while arbitrage keeps rates aligned with Midnight’s book.',
+      'The desk’s maker does. Its pricing curve quotes your amount using the time to maturity and the desk’s inventory. If the desk has capacity, you can take that quote without waiting for someone to post a matching order.',
   },
   {
-    question: 'Does Moonglade only support USDC and WETH?',
+    question: 'Which markets can a desk quote?',
     answer:
-      'No. The recorded Base demo used a USDC market backed by WETH collateral, while the deployed contracts support eligible ungated Morpho Midnight markets across assets and maturities.',
+      'The Base demo used USDC loans backed by WETH. Makers can also open desks for other eligible ungated Morpho Midnight markets. Each market has its own loan asset, collateral terms, and maturity.',
   },
   {
-    question: 'Is the marginal curve rate what I receive?',
+    question: 'Why does my quote change with the amount?',
     answer:
-      'No. The execution rate includes the maker’s fee (30 bps in the recorded Base demo), Midnight tick rounding, and trade-size impact along the curve. Always check the quoted output and bounds before signing.',
+      'The displayed marginal rate describes a small trade at the current price. Your execution quote prices the full amount along the curve and accounts for the maker’s fee and Midnight’s rate increments.',
   },
   {
-    question: 'How do early exits and maturity redemption differ?',
+    question: 'What do I receive if I sell early?',
     answer:
-      'Early exit sells mgNOTE into a live desk at its available quote before the 1-day pre-maturity cutoff (not guaranteed at par). At maturity, redeem mgNOTE directly on the note contract for its share of repaid Midnight credit.',
+      'You receive the desk’s quoted price for your notes, which can be less than you lent. If you hold through maturity, your notes redeem for their share of repaid credit.',
   },
   {
-    question: 'How do makers provide liquidity without locking funds in a pool?',
+    question: 'What can an app do with mgNOTE?',
     answer:
-      'Makers register virtual budgets on 1inch Aqua while keeping balances in their own wallet. Cash and collateral move only during settlement, and the same wallet balance can back multiple strategies simultaneously.',
+      'mgNOTE is an ERC-20 share of credit in a specific Midnight market. A wallet or protocol can hold and transfer it, trade it through an open desk, or redeem it for a share of repaid credit after maturity.',
   },
 ] as const

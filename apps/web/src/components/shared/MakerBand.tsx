@@ -16,11 +16,11 @@ export function MakerBand() {
             id="makers-heading"
             className="text-[clamp(32px,3.8vw,52px)] font-medium leading-[1.08]"
           >
-            Run a lending desk from your wallet.
+            Quote a whole market from your wallet.
           </h2>
           <div>
             <p className="mb-5 text-[16px] leading-[1.65] text-maker-muted">
-              Choose a market and maturity. Set your curve, budgets, and risk limits. The desk uses those terms to quote loans and buy back notes.
+              Set your pricing curve and risk limits once. Your desk updates its quotes as trades fill and maturity approaches, without a bot posting fresh orders.
             </p>
             <div className="flex flex-wrap gap-3">
               <a

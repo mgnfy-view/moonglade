@@ -12,9 +12,9 @@ export function MainnetProof() {
     <section aria-labelledby="proof-heading" className="border-y border-hairline bg-surface py-10 md:py-14">
       <div className="page-frame grid gap-8 lg:grid-cols-2 lg:gap-12">
         <div>
-          <h2 id="proof-heading" className="text-3xl font-medium tracking-tight text-ink">One desk. Three trades on Base.</h2>
+          <h2 id="proof-heading" className="text-3xl font-medium tracking-tight text-ink">A lender exited 135 seconds after lending.</h2>
           <p className="mt-3 max-w-[48ch] text-sm leading-relaxed text-ink-secondary">
-            In the mainnet demo, the lender sold their notes 135 seconds after lending. The same desk also filled a borrower’s order.
+            In the Base mainnet demo, a lender put in 0.1 USDC, then sold nearly all their notes for 0.099386 USDC. The same maker’s desk later filled a borrower’s order.
           </p>
           <Link to="/docs/mainnet-proof" className="text-link mt-3 inline-flex min-h-11 items-center">Read the transaction record →</Link>
         </div>
