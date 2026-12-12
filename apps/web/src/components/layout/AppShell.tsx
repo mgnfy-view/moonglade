@@ -1,8 +1,6 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
+import { useState, type ReactNode } from 'react'
 import * as Dialog from '@radix-ui/react-dialog'
-import { ArrowRight, ArrowUp, ArrowUpRight, Menu, Search, X } from 'lucide-react'
-import { AnimatePresence, motion } from 'motion/react'
+import { ArrowRight, ArrowUpRight, Menu, Search, X } from 'lucide-react'
 import { Link, useLocation } from 'react-router-dom'
 import { APP_NAV_ITEMS } from '../../content/landing'
 import { LANDING_SECTIONS, useLandingScroll } from '../../hooks/useSectionScroll'
@@ -16,20 +14,9 @@ import { DemoControlBar } from '../shared/DemoControlBar'
 import { ThemeToggle } from '../shared/ThemeToggle'
 import { WalletSlot } from '../shared/WalletSlot'
 
-function routeLabel(pathname: string): string {
-  if (pathname.startsWith('/docs')) return 'Docs'
-  if (pathname === '/markets' || pathname === '/makers') return 'Markets'
-  if (pathname.startsWith('/desks/') || pathname === '/swap') return 'Desk'
-  if (pathname === '/portfolio') return 'Portfolio'
-  if (pathname === '/maker/new') return 'New desk'
-  if (pathname.startsWith('/maker/desks/')) return 'Manage desk'
-  if (pathname === '/maker') return 'Make markets'
-  return 'Moonglade'
-}
-
 export function AppShell({ children }: { children: ReactNode }) {
   const { pathname } = useLocation()
-  const { mode, isDemo } = useEnvironment()
+  const { mode, isDemo, manifest, manifestLoading, refreshManifest } = useEnvironment()
 
   const [destination, setDestination] = useState<'mainnet' | 'demo' | null>(null)
   function handleSwitchMode(next: 'mainnet' | 'demo') {
@@ -45,10 +32,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       : pathname.startsWith('/desks/') || pathname === '/swap' ? '/markets' : pathname
     window.location.replace(path + '?env=' + destination)
   }
-  const { activeSection, scrollProgress, scrollToSection } = useLandingScroll()
+  const { activeSection, scrollToSection } = useLandingScroll()
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
-  const [scrolled, setScrolled] = useState(false)
 
   const desk = getActiveDefaultDeskHook()
   const deskExplorer = desk ? explorerAddressUrl(desk) : getActiveExplorerBaseUrl()
@@ -66,22 +52,13 @@ export function AppShell({ children }: { children: ReactNode }) {
     pathname === '/maker' ||
     pathname.startsWith('/maker/')
 
-  useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 120)
-    onScroll()
-    window.addEventListener('scroll', onScroll, { passive: true })
-    return () => window.removeEventListener('scroll', onScroll)
-  }, [])
-
-  const pillLabel = isLanding ? activeSection.label : routeLabel(pathname)
-
   return (
     <div className="flex min-h-svh flex-col bg-canvas text-ink">
-      <header className="border-b border-hairline bg-canvas">
+      <header className="sticky top-0 z-40 border-b border-hairline bg-canvas">
         <div className="page-frame flex h-[68px] items-center justify-between gap-4 md:h-[76px]">
           <BrandWordmark />
 
-          <nav className="hidden items-center gap-7 md:flex" aria-label="Primary navigation">
+          <nav className="hidden items-center gap-6 lg:flex" aria-label="Primary navigation">
             {isLanding && (
               <>
                 {LANDING_SECTIONS.filter((s) => s.id !== 'overview').map((sec) => {
@@ -90,9 +67,10 @@ export function AppShell({ children }: { children: ReactNode }) {
                     <button
                       key={sec.id}
                       type="button"
+                      aria-current={active ? 'location' : undefined}
                       onClick={() => scrollToSection(sec.id)}
                       className={`inline-flex min-h-[44px] items-center whitespace-nowrap text-[13px] font-medium transition-colors ${
-                        active ? 'text-ink' : 'text-ink-secondary hover:text-ink'
+                        active ? 'text-ink underline decoration-accent decoration-2 underline-offset-8' : 'text-ink-secondary hover:text-ink'
                       }`}
                     >
                       {sec.label}
@@ -155,8 +133,8 @@ export function AppShell({ children }: { children: ReactNode }) {
               className="inline-flex min-h-[40px] items-center gap-2 rounded-[var(--radius-xs)] border border-hairline bg-surface px-3 py-2 text-xs font-medium text-ink-secondary transition-colors hover:border-accent hover:text-ink"
             >
               <Search size={14} aria-hidden="true" />
-              <span className="hidden sm:inline">Jump</span>
-              <span className="hidden border border-hairline bg-canvas px-1.5 py-0.5 font-mono text-[10px] text-ink sm:inline">
+
+              <span className="hidden border border-hairline bg-canvas px-1.5 py-0.5 font-mono text-[10px] text-ink xl:inline">
                 ⌘K
               </span>
             </button>
@@ -197,25 +175,23 @@ export function AppShell({ children }: { children: ReactNode }) {
             )}
 
             {isAppRoute ? (
-              <div className="hidden sm:inline-flex">
-                <WalletSlot />
-              </div>
-            ) : isDocs ? (
+              !isDemo && <div className="hidden sm:inline-flex"><WalletSlot /></div>
+            ) : (
               <Link
                 to="/markets"
-                className="hidden min-h-[40px] items-center gap-2 rounded-[var(--radius-xs)] bg-ink px-3.5 py-2 text-[13px] font-medium whitespace-nowrap text-canvas transition-colors hover:bg-accent hover:text-accent-on md:inline-flex"
+                className="hidden min-h-[40px] items-center gap-2 rounded-[var(--radius-xs)] bg-ink px-3.5 py-2 text-[13px] font-medium whitespace-nowrap text-canvas transition-colors hover:bg-accent hover:text-accent-on lg:inline-flex"
               >
                 <span>Open app</span>
                 <ArrowRight size={14} aria-hidden="true" />
               </Link>
-            ) : null}
+            )}
 
             <Dialog.Root open={mobileOpen} onOpenChange={setMobileOpen}>
               <Dialog.Trigger asChild>
                 <button
                   type="button"
                   aria-label="Open navigation menu"
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-[var(--radius-xs)] border border-hairline text-ink md:hidden"
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-[var(--radius-xs)] border border-hairline text-ink lg:hidden"
                 >
                   <Menu size={18} aria-hidden="true" />
                 </button>
@@ -344,7 +320,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </header>
       {isAppRoute && (isDemo
-        ? <DemoControlBar onExit={() => handleSwitchMode('mainnet')} />
+        ? <DemoControlBar />
         : <div className="border-b border-hairline bg-surface px-[var(--page-gutter)] py-2 text-xs font-medium">
             Base Mainnet · Real funds
           </div>)}
@@ -360,97 +336,34 @@ export function AppShell({ children }: { children: ReactNode }) {
         onConfirm={enterEnvironment}
       />
 
-      {typeof document !== 'undefined' &&
-        createPortal(
-          <>
-            <AnimatePresence>
-              {scrolled && (
-                <div className="pointer-events-none fixed inset-x-0 top-3.5 z-40 flex justify-center px-3">
-                  <motion.div
-                    initial={{ opacity: 0, y: -12 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -12 }}
-                    transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                    className="pointer-events-auto relative flex w-full max-w-[620px] items-center justify-between gap-3 overflow-hidden rounded-[var(--radius-sm)] border border-hairline-strong bg-glass px-3.5 py-2 shadow-lg backdrop-blur-md"
-                  >
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <Link to="/" className="whitespace-nowrap text-sm font-semibold text-ink">
-                        Moonglade
-                      </Link>
-                      <span className="truncate text-xs text-ink-muted">/ {pillLabel}</span>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setPaletteOpen(true)}
-                        aria-label="Open command palette"
-                        className="inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-xs)] border border-hairline bg-surface px-2.5 text-xs text-ink-secondary hover:border-accent hover:text-ink"
-                      >
-                        <Search size={13} aria-hidden="true" />
-                        <span className="font-mono text-[10px] text-ink">⌘K</span>
-                      </button>
-                      <ThemeToggle compact />
-                      {!isAppRoute && (
-                        <Link
-                          to="/markets"
-                          className="inline-flex h-8 items-center gap-1.5 rounded-[var(--radius-xs)] bg-ink px-3 text-xs font-medium whitespace-nowrap text-canvas hover:bg-accent hover:text-accent-on"
-                        >
-                          <span>Open app</span>
-                          <ArrowRight size={13} aria-hidden="true" />
-                        </Link>
-                      )}
-                    </div>
-
-                    {isLanding && (
-                      <div
-                        aria-hidden="true"
-                        className="absolute inset-x-0 bottom-0 h-[2px] origin-left bg-accent transition-transform duration-150 ease-out"
-                        style={{ transform: `scaleX(${scrollProgress})` }}
-                      />
-                    )}
-                  </motion.div>
-                </div>
-              )}
-            </AnimatePresence>
-
-            <AnimatePresence>
-              {isLanding && scrolled && (
-                <motion.button
-                  type="button"
-                  aria-label="Back to top"
-                  onClick={() => scrollToSection('overview')}
-                  initial={{ opacity: 0, y: 12 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: 12 }}
-                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                  className="fixed right-5 bottom-5 z-40 inline-flex h-11 items-center gap-2 rounded-[var(--radius-xs)] border border-hairline-strong bg-glass px-3.5 text-xs font-medium text-ink shadow-md backdrop-blur-md transition-colors hover:border-accent hover:text-accent"
-                >
-                  <ArrowUp size={14} aria-hidden="true" />
-                  <span>Top</span>
-                </motion.button>
-              )}
-            </AnimatePresence>
-          </>,
-          document.body,
-        )}
-
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
 
       <div id="content" className="min-w-0 flex-1">
-        {children}
+        {isAppRoute && isDemo && !manifest ? (
+          <div className="page-frame py-16" role="status">
+            <h1 className="text-3xl font-medium">{manifestLoading ? 'Preparing the demo…' : 'Demo unavailable'}</h1>
+            {!manifestLoading && (
+              <>
+                <p className="my-5 text-ink-secondary">
+                  {isLocalApp() ? 'Start the local fork and gateway with pnpm dev, then retry.' : 'We could not reach the demo service. Retry or explore the example on the home page.'}
+                </p>
+                <button className="swiss-btn-primary" type="button" onClick={() => void refreshManifest()}>Retry demo</button>
+                <Link className="ml-5 underline" to="/">Back to overview</Link>
+              </>
+            )}
+          </div>
+        ) : children}
       </div>
 
       <footer className="border-t border-hairline bg-canvas">
         <div className="page-frame flex flex-wrap items-center justify-between gap-4 py-6 text-xs text-ink-muted">
-          <span>© {new Date().getFullYear()} Moonglade · ETHGlobal Mumbai 2026</span>
+          <span>© {new Date().getFullYear()} Moonglade</span>
           <nav className="flex flex-wrap items-center gap-5" aria-label="Footer links">
-            <Link to="/docs/overview" className="hover:text-ink">
-              Docs
-            </Link>
-            <Link to="/docs/whitepaper" className="hover:text-ink">
-              Whitepaper
-            </Link>
+            {isLanding && (
+              <Link to="/docs/whitepaper" className="hover:text-ink">
+                Whitepaper
+              </Link>
+            )}
             <a
               href="https://github.com/mgnfy-view/moonglade"
               target="_blank"
@@ -460,7 +373,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <span>GitHub</span>
               <ArrowUpRight size={12} aria-hidden="true" />
             </a>
-            {deskExplorer && (
+            {isAppRoute && deskExplorer && (
               <a
                 href={deskExplorer}
                 target="_blank"

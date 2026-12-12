@@ -11,7 +11,6 @@ import { KpiStripSkeleton, PanelSkeleton } from '../components/ui/Skeleton'
 import { BorrowPositionCard } from '../features/portfolio/components/BorrowPositionCard'
 import { RedeemNoteModal } from '../features/portfolio/components/RedeemNoteModal'
 import { loadPortfolioPositions, type PortfolioPositions } from '../features/portfolio/positions'
-import { CHAIN } from '../lib/contracts'
 import { formatDateUtc, formatTokenAmount, formatTokenTotals } from '../lib/curve'
 import { registerKnownNoteAddress, type DeskSnapshot } from '../lib/desks'
 import { queryKeys } from '../lib/queryKeys'
@@ -20,28 +19,27 @@ import { useEnvironment } from '../theme/EnvironmentProvider'
 
 export function PortfolioPage() {
   const { address, isConnected } = useActiveWallet()
-  const { isDemo, manifest, manifestLoading, manifestError, refreshManifest } = useEnvironment()
+  const { isDemo } = useEnvironment()
   const queryClient = useQueryClient()
   const [trackOpen, setTrackOpen] = useState(false)
   const [trackAddress, setTrackAddress] = useState('')
   const [trackError, setTrackError] = useState<string | null>(null)
   const [redeemTarget, setRedeemTarget] = useState<Address | null>(null)
 
-  const manifestMissing = isDemo && !manifest
   const portfolioQuery = useQuery({
     queryKey: queryKeys.portfolio.positions(address),
     queryFn: ({ queryKey, signal }) => {
       if (!address) throw new Error('Connect a wallet to load positions.')
       return loadPortfolioPositions(address, queryClient.getQueryData<PortfolioPositions>(queryKey), signal)
     },
-    enabled: isConnected && Boolean(address) && !manifestMissing,
+    enabled: isConnected && Boolean(address),
     staleTime: 15_000,
     refetchInterval: 30_000,
   })
 
   const { data } = portfolioQuery
-  const loading = isConnected && (portfolioQuery.isLoading || (manifestMissing && manifestLoading))
-  const status = portfolioQuery.isError || portfolioQuery.isPaused || manifestMissing
+  const loading = isConnected && portfolioQuery.isLoading
+  const status = portfolioQuery.isError || portfolioQuery.isPaused
     ? (data?.notes.length ? 'stale' : 'unavailable')
     : data?.status ?? 'unavailable'
   const complete = status === 'complete'
@@ -52,6 +50,7 @@ export function PortfolioPage() {
   ), [status, notes, data?.failedNotes])
 
   const activeLending = notes.filter(note => note.user.noteBalance > 0n)
+    .sort((a, b) => a.maturity - b.maturity)
   const activeBorrowing = useMemo(() => {
     const markets = new Map<string, (typeof notes)[number]>()
     for (const note of notes) {
@@ -72,12 +71,11 @@ export function PortfolioPage() {
     ? formatTokenTotals(activeBorrowing.map(n => ({ token: n.loanToken, amount: n.user.debt }))) : '—'
 
   function refresh() {
-    if (manifestMissing) void refreshManifest()
-    else void portfolioQuery.refetch()
+    void portfolioQuery.refetch()
   }
 
   function findDeskForNote(noteAddress: Address): DeskSnapshot | undefined {
-    return desks?.find((d) => isAddressEqual(d.noteAddress, noteAddress))
+    return desks?.find((d) => d.desk.open && isAddressEqual(d.noteAddress, noteAddress))
   }
 
   function handleTrackNote(event: FormEvent) {
@@ -95,31 +93,27 @@ export function PortfolioPage() {
   }
 
   return (
-    <div className="mx-auto max-w-[920px] px-4 py-10 sm:px-6 sm:py-14">
-      <header className="flex flex-col gap-6 border-b border-hairline pb-8 sm:flex-row sm:items-end sm:justify-between">
+    <div className="mx-auto max-w-[960px] px-4 py-7 sm:px-6 sm:py-10">
+      <header className="flex flex-col gap-6 border-b border-hairline pb-6 md:flex-row md:items-end md:justify-between">
         <div>
-          <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-ink-muted">
-            Portfolio · {isDemo ? 'Base Fork (Demo)' : 'Base'}
-          </p>
-          <h1 className="mt-2 text-[34px] font-medium leading-[1.08] tracking-[-0.025em] text-ink sm:text-[42px]">
-            Your positions.
+          <h1 className="text-[34px] font-medium leading-[1.08] tracking-[-0.025em] text-ink sm:text-[42px]">
+            Your portfolio
           </h1>
           <p className="mt-2.5 max-w-[54ch] text-[15px] leading-[1.55] text-ink-muted">
-            Redeem matured lending notes, exit early on open desks, or repay debt and withdraw
-            collateral.
+            Manage your notes, debt and collateral.
           </p>
         </div>
 
         <div className="flex items-center gap-3">
-          <button
+          {isConnected && <button
             type="button"
             onClick={refresh}
-            disabled={!isConnected || loading || portfolioQuery.isFetching}
+            disabled={loading || portfolioQuery.isFetching}
             aria-label="Refresh portfolio"
             className="swiss-btn-secondary px-3 py-2 text-[13px]"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${portfolioQuery.isFetching ? 'animate-spin' : ''}`} />
-          </button>
+          </button>}
 
           <button
             type="button"
@@ -183,25 +177,21 @@ export function PortfolioPage() {
               {status === 'partial' ? 'Partial portfolio' : status === 'stale' ? 'Portfolio balances are stale' : 'Portfolio unavailable'}
             </p>
             <p className="mt-1 text-[13px] text-ink-muted">
-              {manifestMissing ? (manifestError || 'Waiting for the demo manifest.') : (
-                <>
-                  {portfolioQuery.isPaused && 'Waiting for a network connection. '}
-                  {data?.discoveryIncomplete && 'Desk discovery is incomplete. '}
-                  {!!data?.failedNotes.length && `${data.failedNotes.length} tracked note balance read${data.failedNotes.length === 1 ? '' : 's'} failed. `}
-                  {status === 'stale' ? 'Showing the last verified balances.' :
-                    status === 'partial' ? 'Totals cover the positions shown.' : 'Wallet balances could not be verified.'}
-                </>
-              )}
+              {portfolioQuery.isPaused && 'Waiting for a network connection. '}
+              {data?.discoveryIncomplete && 'Desk discovery is incomplete. '}
+              {!!data?.failedNotes.length && `${data.failedNotes.length} tracked note balance read${data.failedNotes.length === 1 ? '' : 's'} failed. `}
+              {status === 'stale' ? 'Showing the last verified balances.' :
+                status === 'partial' ? 'Totals cover the positions shown.' : 'Wallet balances could not be verified.'}
             </p>
           </div>
           <button type="button" className="swiss-btn-secondary px-4 py-2 text-[13px]"
-            onClick={refresh} disabled={portfolioQuery.isFetching || (manifestMissing && manifestLoading)}>
+            onClick={refresh} disabled={portfolioQuery.isFetching}>
             {portfolioQuery.isFetching ? 'Retrying…' : 'Retry'}
           </button>
         </div>
       )}
 
-      {loading ? (
+      {!isConnected ? null : loading ? (
         <div className="mt-8">
           <KpiStripSkeleton columns={2} />
         </div>
@@ -209,7 +199,7 @@ export function PortfolioPage() {
         <div className="mt-8 grid grid-cols-1 border border-hairline bg-surface sm:grid-cols-2">
           <div className="border-b border-hairline p-6 sm:border-b-0 sm:border-r">
             <p className="text-[11px] uppercase tracking-[0.12em] text-ink-muted">
-              {isConnected && !complete ? 'Shown mgNOTE balance' : 'Total mgNOTE balance'}
+              {isConnected && !complete ? 'Notes shown' : 'Total mgNOTE balance'}
             </p>
             <p className="mt-2 text-[28px] font-medium tracking-tight text-ink tabular-nums">
               {totalNotesDisplay}
@@ -217,7 +207,7 @@ export function PortfolioPage() {
           </div>
           <div className="p-6">
             <p className="text-[11px] uppercase tracking-[0.12em] text-ink-muted">
-              {isConnected && !complete ? 'Shown borrow debt' : 'Total borrow debt'}
+              {isConnected && !complete ? 'Debt shown' : 'Total debt'}
             </p>
             <p className="mt-2 text-[28px] font-medium tracking-tight text-ink tabular-nums">
               {totalDebtDisplay}
@@ -229,18 +219,17 @@ export function PortfolioPage() {
       {!isConnected ? (
         <div className="mt-8 flex flex-col items-start justify-between gap-4 border border-hairline bg-surface p-7 sm:flex-row sm:items-center">
           <div>
-            <p className="text-[15px] font-medium text-ink">Connect wallet to view balances</p>
+            <p className="text-[15px] font-medium text-ink">{isDemo ? 'Try redeeming a note' : 'Connect wallet to view balances'}</p>
             <p className="mt-1 text-[13px] text-ink-muted">
-              Balances, redeemable notes, and Midnight debt load directly from{' '}
-              {isDemo ? 'the Base fork sandbox' : CHAIN.name}.
+              {isDemo ? 'Choose Try with demo wallet above to receive a matured sample note.' : 'Use the wallet you lent or borrowed with on Base.'}
             </p>
           </div>
-          <WalletSlot primary />
+          {!isDemo && <div className="shrink-0"><WalletSlot primary /></div>}
         </div>
       ) : (
         <>
           <section className="mt-10">
-            <h2 className="text-[18px] font-medium tracking-tight text-ink">Lending notes</h2>
+            <h2 className="text-[18px] font-medium tracking-tight text-ink">Lending</h2>
             {loading ? (
               <div className="mt-4">
                 <PanelSkeleton heightClass="h-28" label="Loading lending notes" />
@@ -251,7 +240,7 @@ export function PortfolioPage() {
               <div className="mt-4 flex flex-col items-start justify-between gap-3 border border-hairline bg-surface p-6 sm:flex-row sm:items-center">
                 <p className="text-[14px] text-ink-muted">This wallet holds no balances in the tracked notes.</p>
                 <Link to="/markets" className="text-[13px] text-accent underline underline-offset-4">
-                  Explore live desks →
+                  Compare lending rates →
                 </Link>
               </div>
             ) : (
@@ -275,53 +264,34 @@ export function PortfolioPage() {
                             tone={note.isMatured ? 'active' : 'muted'}
                           />
                         </div>
-                        <p className="mt-1 text-[13px] text-ink-muted tabular-nums">
-                          Balance:{' '}
-                          <strong className="font-medium text-ink">
-                            {formatTokenAmount(note.user.noteBalance, note.noteToken.decimals, 4)}{' '}
-                            {note.noteToken.symbol}
-                          </strong>{' '}
-                          · Est. payout:{' '}
-                          {formatTokenAmount(
-                            note.user.estimatedRedeemAssets,
-                            note.loanToken.decimals,
-                            2,
-                          )}{' '}
-                          {note.loanToken.symbol} · Matures {formatDateUtc(note.maturity)}
-                        </p>
+                        <dl className="mt-4 flex flex-wrap gap-x-8 gap-y-3 text-sm tabular-nums">
+                          <div>
+                            <dt className="text-ink-muted">Balance</dt>
+                            <dd>{formatTokenAmount(note.user.noteBalance, note.noteToken.decimals, 6)} {note.noteToken.symbol}</dd>
+                          </div>
+                          <div>
+                            <dt className="text-ink-muted">Estimated redemption</dt>
+                            <dd>{formatTokenAmount(note.user.estimatedRedeemAssets, note.loanToken.decimals, 6)} {note.loanToken.symbol}</dd>
+                          </div>
+                          <div>
+                            <dt className="text-ink-muted">Maturity</dt>
+                            <dd>{formatDateUtc(note.maturity)}</dd>
+                          </div>
+                        </dl>
                       </div>
 
-                      <div className="flex items-center gap-3">
-                        {!stale && desk && !desk.desk.isCutoff && desk.desk.open && (
-                          <Link
-                            to={`/desks/${desk.hookAddress}?tab=sell`}
-                            className={
-                              note.isMatured
-                                ? 'swiss-btn-secondary px-4 py-2 text-[13px]'
-                                : 'swiss-btn-primary px-4 py-2 text-[13px]'
-                            }
-                          >
-                            Exit early
-                          </Link>
-                        )}
-                        <button
-                          type="button"
-                          disabled={stale || !note.isMatured}
-                          title={
-                            stale ? 'Refresh this balance to redeem.' : note.isMatured
-                              ? 'Redeem matured notes for loan tokens'
-                              : `Redemption opens after maturity (${formatDateUtc(note.maturity)})`
-                          }
-                          onClick={() => setRedeemTarget(note.noteAddress)}
-                          className={
-                            note.isMatured
-                              ? 'swiss-btn-primary px-5 py-2 text-[13px] disabled:cursor-not-allowed disabled:opacity-45'
-                              : 'swiss-btn-secondary px-4 py-2 text-[13px] disabled:cursor-not-allowed disabled:opacity-45'
-                          }
-                        >
+                      {!stale && (note.isMatured ? (
+                        <button type="button" onClick={() => setRedeemTarget(note.noteAddress)}
+                          className="swiss-btn-primary shrink-0 px-5 py-2 text-[13px]">
                           Redeem
                         </button>
-                      </div>
+                      ) : desk ? (
+                        <Link to={`/desks/${desk.hookAddress}?tab=sell`} className="swiss-btn-primary shrink-0 px-4 py-2 text-[13px]">
+                          Exit early
+                        </Link>
+                      ) : (
+                        <span className="text-sm text-ink-muted">{note.isCutoff ? 'Trading closed' : 'No open desk found'}</span>
+                      ))}
                     </article>
                   )
                 })}
@@ -330,7 +300,7 @@ export function PortfolioPage() {
           </section>
 
           <section className="mt-10">
-            <h2 className="text-[18px] font-medium tracking-tight text-ink">Borrowing positions</h2>
+            <h2 className="text-[18px] font-medium tracking-tight text-ink">Borrowing</h2>
             {loading ? (
               <div className="mt-4">
                 <PanelSkeleton heightClass="h-28" label="Loading borrowing positions" />
@@ -340,8 +310,8 @@ export function PortfolioPage() {
             ) : activeBorrowing.length === 0 ? (
               <div className="mt-4 flex flex-col items-start justify-between gap-3 border border-hairline bg-surface p-6 sm:flex-row sm:items-center">
                 <p className="text-[14px] text-ink-muted">This wallet has no debt or posted collateral in the tracked markets.</p>
-                <Link to="/markets" className="text-[13px] text-accent underline underline-offset-4">
-                  Borrow on a desk →
+                <Link to="/markets?mode=borrow" className="text-[13px] text-accent underline underline-offset-4">
+                  Compare borrowing rates →
                 </Link>
               </div>
             ) : (

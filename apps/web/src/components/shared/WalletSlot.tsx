@@ -13,7 +13,9 @@ export function WalletSlot({
   primary?: boolean
   compact?: boolean
 }) {
-  const { isDemo, demoAccountAddress, enableDemoWallet, disableDemoWallet } = useEnvironment()
+  const { isDemo, manifest, demoAccountAddress, enableDemoWallet, disableDemoWallet } = useEnvironment()
+
+  if (isDemo && !manifest) return null
 
   if (isDemo && demoAccountAddress) {
     return (

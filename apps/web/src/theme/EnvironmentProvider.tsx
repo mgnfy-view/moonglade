@@ -64,7 +64,6 @@ export interface EnvironmentContextValue {
   explorerUrl: string
   manifest: DemoManifest | null
   manifestLoading: boolean
-  manifestError: string | null
   demoAccountAddress: Address | undefined
   demoWalletClient: WalletClient | undefined
   funding: boolean
@@ -88,7 +87,6 @@ export function EnvironmentProvider({ children }: { children: ReactNode }) {
   const [manifestLoading, setManifestLoading] = useState<boolean>(
     () => getRuntimeEnvironment().mode === 'demo' && getDemoManifest() === null,
   )
-  const [manifestError, setManifestError] = useState<string | null>(null)
   const [manifestEpoch, setManifestEpoch] = useState(0)
 
   const [demoPrivateKey, setDemoPrivateKey] = useState<Hex | null>(() => loadStoredDemoKey())
@@ -106,18 +104,16 @@ export function EnvironmentProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (mode !== 'demo') return
     const controller = new AbortController()
-    fetchDemoManifest(controller.signal)
+    fetchDemoManifest(AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]))
       .then((loaded) => {
         if (controller.signal.aborted) return
         setDemoManifest(loaded)
         setManifestState(loaded)
-        setManifestError(null)
         setManifestLoading(false)
         void queryClient.invalidateQueries()
       })
-      .catch((err: unknown) => {
+      .catch(() => {
         if (controller.signal.aborted) return
-        setManifestError(err instanceof Error ? err.message : 'Unable to reach demo sandbox.')
         setManifestLoading(false)
       })
     return () => controller.abort()
@@ -139,6 +135,7 @@ export function EnvironmentProvider({ children }: { children: ReactNode }) {
         return null
       }
       setFunding(true)
+      setFundResult(null)
       setFundError(null)
       try {
         const res = await requestDemoFunds(recipient)
@@ -149,6 +146,7 @@ export function EnvironmentProvider({ children }: { children: ReactNode }) {
       } catch (err: unknown) {
         if (err instanceof FaucetCooldownError) {
           setCooldownSeconds(err.retryAfterSeconds)
+          return null
         }
         setFundError(err instanceof Error ? err.message : 'Demo faucet request failed.')
         return null
@@ -201,7 +199,6 @@ export function EnvironmentProvider({ children }: { children: ReactNode }) {
   const refreshManifest = useCallback(async () => {
     if (mode !== 'demo') return
     setManifestLoading(true)
-    setManifestError(null)
     setManifestEpoch((n) => n + 1)
   }, [mode])
 
@@ -215,7 +212,6 @@ export function EnvironmentProvider({ children }: { children: ReactNode }) {
       explorerUrl: mode === 'demo' ? getDemoExplorerBaseUrl() : runtime.explorerUrl,
       manifest,
       manifestLoading,
-      manifestError,
       demoAccountAddress: demoWalletPair?.address,
       demoWalletClient: demoWalletPair?.wallet,
       funding,
@@ -234,7 +230,6 @@ export function EnvironmentProvider({ children }: { children: ReactNode }) {
       runtime.explorerUrl,
       manifest,
       manifestLoading,
-      manifestError,
       demoWalletPair,
       funding,
       fundError,
