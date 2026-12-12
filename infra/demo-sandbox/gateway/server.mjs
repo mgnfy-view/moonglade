@@ -331,6 +331,6 @@ const server = http.createServer(async (req, res) => {
   return sendJson(res, req, 404, { error: 'Not found.' })
 })
 
-server.listen(PORT, '0.0.0.0', () => {
+server.listen(PORT, process.env.HOST || '0.0.0.0', () => {
   console.log(`[gateway] Moonglade demo RPC + Faucet listening on :${PORT}`)
 })

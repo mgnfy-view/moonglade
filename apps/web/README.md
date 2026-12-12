@@ -2,23 +2,29 @@
 
 React, TypeScript, Vite, RainbowKit, wagmi and viem power the market directory, trade ticket, Portfolio and maker dashboard.
 
-## Local development fork
+## Local testing
 
-From the repository root, run the following with pnpm, Anvil, cast and jq installed.
+From the repository root, use Node.js 24, pnpm and Foundry (Anvil and cast).
 
 ```bash
 pnpm install --frozen-lockfile
-pnpm --filter @moonglade/web dev:fork
+pnpm dev
 ```
 
-Open <http://127.0.0.1:5173/markets> and select **Use local test wallet**. The launcher pins Base block 54,118,782, starts Anvil on loopback port 8545 with signing chain ID 31337, ships a second same-market desk at a 25 bps fee, and funds the first unlocked account with 1,000 fork USDC and 2 WETH. The copied market keeps its original Base identity. Local desk discovery indexes shipments from the first block after the fork. An ordinary browser refresh preserves onchain progress. Stopping the launcher and starting it again creates a fresh chain.
+Open [the local markets page](http://localhost:5173/markets). The same UI has two environments.
 
-Set `BASE_RPC_URL` in the launcher's environment to use a different archive provider. The browser only receives the loopback RPC address. For parallel test instances set `MOONGLADE_RPC_PORT` and `MOONGLADE_WEB_PORT` to unused ports.
+| Environment | Network | Wallet |
+| --- | --- | --- |
+| **Demo** | A local Anvil fork of Base at block 54,118,782, signing chain ID 31337 | Select **Try with demo wallet** to create a wallet funded by the local faucet. |
+| **Base Mainnet** | Live Base, chain ID 8453 | Connect your own wallet to sign transactions using real assets. |
 
-## Base development and deployment
+A fresh browser session opens in Demo. The environment selector explains the destination before switching. You can also open [Demo](http://localhost:5173/markets?env=demo) and [Base Mainnet](http://localhost:5173/markets?env=mainnet) in separate tabs. Browser refreshes preserve the running demo chain. Stopping and restarting the launcher creates a fresh fork and seeds its desks and matured note again.
+
+The launcher runs Vite, Anvil and the demo gateway on loopback. Set `BASE_RPC_URL` to use a different Base archive provider for Anvil. Set `VITE_BASE_RPC_URL` for mainnet browser reads. The archive provider URL stays with the launcher. For custom ports, set `MOONGLADE_WEB_PORT` (5173), `MOONGLADE_RPC_PORT` (8545) and `VITE_LOCAL_DEMO_GATEWAY_PORT` (8787).
+
+## Production build
 
 ```bash
-pnpm dev
 pnpm --filter @moonglade/web check
 pnpm build:web
 ```

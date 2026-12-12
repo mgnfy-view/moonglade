@@ -4,8 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev:fork": "bash scripts/dev-fork.sh",
-    "dev": "vite --host 0.0.0.0",
+    "dev": "bash scripts/dev.sh",
     "build": "tsc -b && vite build",
     "check": "tsc -b",
     "lint": "eslint src",

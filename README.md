@@ -220,7 +220,7 @@ Use Node.js 24 (`.node-version`) and pnpm 10.25.0 (`packageManager`). From the r
 
 ```bash
 pnpm install --frozen-lockfile
-pnpm dev                  # frontend at http://localhost:5173
+pnpm dev                  # localhost UI with a local Anvil demo and real Base Mainnet
 pnpm build:web            # frontend production build
 pnpm contracts:deps       # install pinned Solidity dependencies
 pnpm build                # build both workspaces
