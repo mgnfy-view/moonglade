@@ -1,57 +1,53 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { isAddress, type Address } from 'viem'
 import { TxStepper } from '../../../components/shared/TxStepper'
 import { WalletSlot } from '../../../components/shared/WalletSlot'
 import { ConfirmActionDialog } from '../../../components/ui/ConfirmActionDialog'
 import type { useMakerWizard } from '../../../hooks/useMakerWizard'
 import { CONTRACTS } from '../../../lib/contracts'
-import { formatTokenAmount, shortAddress } from '../../../lib/curve'
+import { formatDateUtc, formatTokenAmount, shortAddress } from '../../../lib/curve'
 
 export function StepDeployLaunch({
   wizard,
   loanSymbol,
   collSymbol,
-  onBack,
 }: {
   wizard: ReturnType<typeof useMakerWizard>
   loanSymbol: string
   collSymbol: string
-  onBack: () => void
 }) {
-  const [attachHookInput, setAttachHookInput] = useState('')
-  const [attachHookOpen, setAttachHookOpen] = useState(false)
   const [confirmDeployOpen, setConfirmDeployOpen] = useState(false)
 
-  function handleAttachHook() {
-    const trimmed = attachHookInput.trim()
-    if (!isAddress(trimmed)) return
-    wizard.setHookAddress(trimmed as Address)
-    setAttachHookInput('')
-    setAttachHookOpen(false)
-  }
+  const steps = wizard.setupChecklist
+  const completed = steps.filter(step => step.done).length
+  const active = steps.find(step => step.active)
+  const summary = [
+    ['Cash budget', `${wizard.virtualLoan} ${loanSymbol}`],
+    ['Note budget', `${wizard.virtualNote} mgNOTE`],
+    ['Maker fee', `${wizard.feeBps} bps`],
+    ['Max debt', `${wizard.maxDebt} ${loanSymbol}`],
+    ['Max collateral', `${wizard.maxCollateral} ${collSymbol}`],
+    ['Target utilization', `${wizard.targetUtilizationPct}%`],
+    ['Token approvals', wizard.useUnlimitedAllowances ? 'Unlimited' : 'Limited'],
+  ]
 
   return (
     <div className="space-y-6">
-      <dl className="grid grid-cols-2 gap-4 border-b border-hairline pb-5 text-[13px] sm:grid-cols-3">
-        <div>
-          <dt className="text-ink-muted">Cash / note budgets</dt>
-          <dd className="mt-1 font-medium text-ink tabular-nums">
-            {wizard.virtualLoan} {loanSymbol} / {wizard.virtualNote} mgNOTE
-          </dd>
+      {wizard.marketInfo && (
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <span className="text-lg font-medium">{loanSymbol} · {collSymbol}</span>
+          <span className="text-sm text-ink-secondary">
+            Matures {formatDateUtc(Number(wizard.marketInfo.market.maturity))}
+          </span>
         </div>
-        <div>
-          <dt className="text-ink-muted">Max debt</dt>
-          <dd className="mt-1 font-medium text-ink tabular-nums">
-            {wizard.maxDebt} {loanSymbol}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-ink-muted">Max collateral</dt>
-          <dd className="mt-1 font-medium text-ink tabular-nums">
-            {wizard.maxCollateral} {collSymbol}
-          </dd>
-        </div>
+      )}
+      <dl className="space-y-3 text-sm tabular-nums">
+        {summary.map(([label, value]) => (
+          <div key={label} className="flex justify-between gap-4 [&:nth-child(4)]:pt-3">
+            <dt className="shrink-0 text-ink-secondary">{label}</dt>
+            <dd className="min-w-0 break-words text-right font-medium text-ink">{value}</dd>
+          </div>
+        ))}
       </dl>
 
       {!wizard.isConnected ? (
@@ -68,68 +64,44 @@ export function StepDeployLaunch({
           Switch network to Base
         </button>
       ) : !wizard.hookAddress ? (
-        <div className="space-y-4">
-          <button
-            type="button"
-            disabled={
-              wizard.busy ||
-              wizard.pendingDeployment ||
-              !wizard.resolvedNote ||
-              !wizard.marketInfo?.eligible
-            }
-            onClick={() => setConfirmDeployOpen(true)}
-            className="swiss-btn-primary h-11 w-full text-[14px] disabled:opacity-45"
-          >
-            {wizard.pendingDeployment
-              ? 'Recovering deployment receipt…'
-              : wizard.busy
-                ? 'Deploying hook…'
-                : '1. Deploy desk hook contract'}
-          </button>
-
-          <div>
-            <button
-              type="button"
-              onClick={() => setAttachHookOpen((prev) => !prev)}
-              className="text-[12px] text-ink-muted hover:text-ink hover:underline"
-            >
-              Already deployed a hook? Attach existing address
-            </button>
-            {attachHookOpen && (
-              <div className="mt-2 flex gap-2">
-                <input
-                  id="wizard-attach-hook"
-                  type="text"
-                  value={attachHookInput}
-                  onChange={(e) => setAttachHookInput(e.target.value)}
-                  placeholder="0x..."
-                  className="h-9 flex-1 border border-hairline bg-canvas px-2.5 font-mono text-[12px] text-ink outline-none focus:border-ink"
-                />
-                <button
-                  type="button"
-                  onClick={handleAttachHook}
-                  className="swiss-btn-secondary px-3 text-[12px]"
-                >
-                  Attach
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
+        <button
+          type="button"
+          disabled={
+            wizard.busy ||
+            wizard.pendingDeployment ||
+            !wizard.resolvedNote ||
+            !wizard.marketInfo?.eligible
+          }
+          onClick={() => setConfirmDeployOpen(true)}
+          className="swiss-btn-primary h-11 w-full text-[14px] disabled:opacity-45"
+        >
+          {wizard.pendingDeployment
+            ? 'Recovering deployment receipt…'
+            : wizard.busy
+              ? 'Deploying desk…'
+              : 'Deploy desk'}
+        </button>
       ) : (
         <div className="space-y-5">
           <div className="flex items-center justify-between text-[13px]">
-            <span className="text-ink-muted">Desk hook deployed</span>
+            <span className="text-ink-muted">Desk hook</span>
             <span className="font-mono text-ink">{shortAddress(wizard.hookAddress)}</span>
           </div>
 
-          {wizard.setupChecklist.length > 0 && (
-            <TxStepper title="Onchain authorization & launch" steps={wizard.setupChecklist} />
+          {steps.length > 0 && (
+            <details className="text-sm text-ink-secondary">
+              <summary className="cursor-pointer hover:text-ink">
+                Launch steps · {completed} of {steps.length} complete
+              </summary>
+              <div className="mt-3">
+                <TxStepper title="Permissions and launch" steps={steps} />
+              </div>
+            </details>
           )}
 
           {wizard.snap?.desk.open ? (
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-4">
-              <span className="text-[13px] font-medium text-ink">
+              <span className="text-[13px] font-medium text-ink-secondary">
                 Desk is configured and live on Aqua.
               </span>
               <Link
@@ -146,7 +118,7 @@ export function StepDeployLaunch({
               onClick={() => void wizard.runRemainingSetupSteps()}
               className="swiss-btn-primary h-11 w-full text-[14px] disabled:opacity-45"
             >
-              {wizard.busy ? 'Executing setup steps…' : 'Authorize and launch desk'}
+              {wizard.busy ? active?.label ?? 'Launching desk…' : 'Authorize and launch desk'}
             </button>
           )}
         </div>
@@ -162,22 +134,11 @@ export function StepDeployLaunch({
         </p>
       )}
 
-      <div className="flex items-center justify-between border-t border-hairline pt-4">
-        <button
-          type="button"
-          onClick={onBack}
-          className="swiss-btn-secondary px-4 py-2 text-[13px]"
-        >
-          ← Back
-        </button>
-        {wizard.snap && (
-          <span className="text-[12px] text-ink-muted tabular-nums">
-            Wallet balance:{' '}
-            {formatTokenAmount(wizard.snap.budgets.makerWalletCash, wizard.snap.loanToken.decimals, 2)}{' '}
-            {loanSymbol}
-          </span>
-        )}
-      </div>
+      {wizard.snap && (
+        <p className="text-[13px] text-ink-secondary">
+          Wallet balance · {formatTokenAmount(wizard.snap.budgets.makerWalletCash, wizard.snap.loanToken.decimals, 2)} {loanSymbol}
+        </p>
+      )}
 
       {wizard.address && wizard.resolvedNote && (
         <ConfirmActionDialog

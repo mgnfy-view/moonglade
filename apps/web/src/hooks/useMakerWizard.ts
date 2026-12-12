@@ -12,7 +12,7 @@ import {
   type Hex,
 } from 'viem'
 import { useActiveWallet } from './useActiveWallet'
-import { getActiveKnownMarkets } from '../lib/environment'
+import { ensureDemoGas, getActiveKnownMarkets } from '../lib/environment'
 import { useEnvironment } from '../theme/EnvironmentProvider'
 import type { ReceiptPayload } from '../components/shared/TxReceiptModal'
 import {
@@ -330,6 +330,7 @@ export function useMakerWizard(initialDraftId?: string) {
     setActiveOp('create-note')
     setError(null)
     try {
+      if (envMode === 'demo') await ensureDemoGas(wallet, address)
       const receipt = await sendContractTx({
         wallet,
         account: address,
@@ -390,6 +391,7 @@ export function useMakerWizard(initialDraftId?: string) {
     setError(null)
     try {
       await assertConnectedWallet(wallet, address)
+      if (envMode === 'demo') await ensureDemoGas(wallet, address)
       setStatus('Estimating gas for MoongladeDeskHook deployment…')
 
       const deployData = encodeDeployData({
@@ -562,6 +564,7 @@ export function useMakerWizard(initialDraftId?: string) {
     setBusy(true)
     setError(null)
     try {
+      if (envMode === 'demo') await ensureDemoGas(wallet, address)
       const a = snap.makerPosition.allowances
       const recordHash = (id: string, h: Hex) => setTxHashes((prev) => ({ ...prev, [id]: h }))
 
@@ -779,6 +782,7 @@ export function useMakerWizard(initialDraftId?: string) {
     marketId,
     setMarketId: (id: string) => {
       setMarketId(id)
+      setCollateralIndex(0)
       setHookAddress(undefined)
       setNoteAddress(undefined)
       setTxHashes({})
@@ -789,10 +793,6 @@ export function useMakerWizard(initialDraftId?: string) {
     marketError: marketQuery.error ? friendlyError(marketQuery.error) : null,
     resolvedNote,
     hookAddress,
-    setHookAddress: (addr: Address) => {
-      setHookAddress(addr)
-      registerKnownDeskAddress(addr)
-    },
     // Step 2
     sensitivity,
     setSensitivity,

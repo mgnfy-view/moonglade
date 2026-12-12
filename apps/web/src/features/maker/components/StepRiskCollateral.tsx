@@ -1,3 +1,5 @@
+import { DeskField } from './DeskField'
+import { Picker } from '../../../components/ui/Picker'
 import { useState } from 'react'
 import { CollapsibleSection } from '../../../components/ui/CollapsibleSection'
 import { ConfirmActionDialog } from '../../../components/ui/ConfirmActionDialog'
@@ -8,13 +10,11 @@ export function StepRiskCollateral({
   wizard,
   loanSymbol,
   collSymbol,
-  onBack,
   onContinue,
 }: {
   wizard: ReturnType<typeof useMakerWizard>
   loanSymbol: string
   collSymbol: string
-  onBack: () => void
   onContinue: () => void
 }) {
   const [advancedOpen, setAdvancedOpen] = useState(false)
@@ -32,102 +32,36 @@ export function StepRiskCollateral({
     <div className="space-y-6">
       {wizard.marketInfo && wizard.marketInfo.collaterals.length > 0 && (
         <div>
-          <label htmlFor="wizard-collateral-index" className="block text-[12px] text-ink-muted">
+          <label htmlFor="wizard-collateral-index" className="block text-[13px] font-medium text-ink-secondary">
             Collateral asset
           </label>
-          <select
-            id="wizard-collateral-index"
-            value={wizard.collateralIndex}
-            onChange={(e) => wizard.setCollateralIndex(Number(e.target.value))}
-            className="mt-1.5 h-10 w-full border border-hairline bg-canvas px-3 text-[13px] text-ink outline-none focus:border-ink"
-          >
-            {wizard.marketInfo.collaterals.map((opt) => (
-              <option key={opt.index} value={opt.index}>
-                {opt.token.symbol} (Max LTV {((Number(opt.lltv) / Number(WAD)) * 100).toFixed(0)}%)
-              </option>
-            ))}
-          </select>
+          <Picker id="wizard-collateral-index" label="Collateral" value={String(wizard.collateralIndex)}
+            className="mt-2 w-full min-h-[50px] border border-hairline bg-canvas px-3 text-[13px]"
+            onChange={value => wizard.setCollateralIndex(Number(value))}
+            options={wizard.marketInfo.collaterals.map(opt => ({ value: String(opt.index),
+              tokens: [opt.token.address], label: `${opt.token.symbol} · Max LTV ${((Number(opt.lltv) / Number(WAD)) * 100).toFixed(0)}%` }))} />
         </div>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        <div>
-          <label htmlFor="wizard-max-debt" className="block text-[12px] text-ink-muted">
-            Max shared debt ({loanSymbol})
-          </label>
-          <input
-            id="wizard-max-debt"
-            type="text"
-            inputMode="decimal"
-            value={wizard.maxDebt}
-            onChange={(e) => wizard.setMaxDebt(e.target.value)}
-            className="mt-1.5 h-10 w-full border border-hairline bg-canvas px-3 text-[14px] text-ink outline-none focus:border-ink tabular-nums"
-          />
-        </div>
-        <div>
-          <label htmlFor="wizard-max-coll" className="block text-[12px] text-ink-muted">
-            Max collateral ({collSymbol})
-          </label>
-          <input
-            id="wizard-max-coll"
-            type="text"
-            inputMode="decimal"
-            value={wizard.maxCollateral}
-            onChange={(e) => wizard.setMaxCollateral(e.target.value)}
-            className="mt-1.5 h-10 w-full border border-hairline bg-canvas px-3 text-[14px] text-ink outline-none focus:border-ink tabular-nums"
-          />
-        </div>
-        <div>
-          <label htmlFor="wizard-util-pct" className="block text-[12px] text-ink-muted">
-            Target utilization (%)
-          </label>
-          <input
-            id="wizard-util-pct"
-            type="text"
-            inputMode="decimal"
-            value={wizard.targetUtilizationPct}
-            onChange={(e) => wizard.setTargetUtilizationPct(e.target.value)}
-            className="mt-1.5 h-10 w-full border border-hairline bg-canvas px-3 text-[14px] text-ink outline-none focus:border-ink tabular-nums"
-          />
-        </div>
+      <div className="grid grid-cols-1 gap-5 min-[460px]:grid-cols-2">
+        <DeskField id="wizard-max-debt" label="Max debt" unit={loanSymbol}
+          value={wizard.maxDebt} onChange={wizard.setMaxDebt} />
+        <DeskField id="wizard-max-coll" label="Max collateral" unit={collSymbol}
+          value={wizard.maxCollateral} onChange={wizard.setMaxCollateral} />
+        <DeskField id="wizard-util-pct" label="Target utilization" unit="%"
+          value={wizard.targetUtilizationPct} onChange={wizard.setTargetUtilizationPct} />
+        <p className="self-center text-[13px] leading-relaxed text-ink-secondary min-[460px]:mt-6">
+          Debt and collateral limits are shared across your desks in this market.
+        </p>
       </div>
 
-      <CollapsibleSection
-        open={advancedOpen}
-        onOpenChange={setAdvancedOpen}
-        label="Advanced guardrails & allowances"
-      >
-        <div className="mt-3 space-y-4 border-t border-hairline pt-4">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label htmlFor="wizard-max-mint-front" className="block text-[12px] text-ink-muted">
-                Max upfront mint ({loanSymbol})
-              </label>
-              <input
-                id="wizard-max-mint-front"
-                type="text"
-                inputMode="decimal"
-                value={wizard.maxMintFront}
-                onChange={(e) => wizard.setMaxMintFront(e.target.value)}
-                className="mt-1.5 h-10 w-full border border-hairline bg-canvas px-3 text-[13px] text-ink outline-none focus:border-ink tabular-nums"
-              />
-            </div>
-            <div>
-              <label htmlFor="wizard-max-burn-cost" className="block text-[12px] text-ink-muted">
-                Max burn cost ({loanSymbol})
-              </label>
-              <input
-                id="wizard-max-burn-cost"
-                type="text"
-                inputMode="decimal"
-                value={wizard.maxBurnCost}
-                onChange={(e) => wizard.setMaxBurnCost(e.target.value)}
-                className="mt-1.5 h-10 w-full border border-hairline bg-canvas px-3 text-[13px] text-ink outline-none focus:border-ink tabular-nums"
-              />
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-2 text-[12px] text-ink">
+      <CollapsibleSection open={advancedOpen} onOpenChange={setAdvancedOpen} label="Advanced settings">
+        <div className="mt-4 grid grid-cols-1 gap-5 min-[460px]:grid-cols-2">
+          <DeskField id="wizard-max-mint-front" label="Max upfront mint" unit={loanSymbol}
+            value={wizard.maxMintFront} onChange={wizard.setMaxMintFront} />
+          <DeskField id="wizard-max-burn-cost" label="Max burn cost" unit={loanSymbol}
+            value={wizard.maxBurnCost} onChange={wizard.setMaxBurnCost} />
+          <div className="col-span-full flex flex-col gap-3 text-[13px] text-ink">
             <label className="flex items-center gap-2">
               <input
                 id="wizard-auto-burn"
@@ -146,7 +80,7 @@ export function StepRiskCollateral({
                 onChange={(e) => handleUnlimitedToggle(e.target.checked)}
                 className="h-3.5 w-3.5 accent-ink"
               />
-              Use unlimited approvals instead of per-desk bounded caps
+              Allow unlimited token spending
             </label>
           </div>
         </div>
@@ -156,21 +90,14 @@ export function StepRiskCollateral({
         <p className="text-[12px] text-[var(--color-danger)]">{wizard.parsedRisk.error}</p>
       )}
 
-      <div className="flex items-center justify-between border-t border-hairline pt-5">
-        <button
-          type="button"
-          onClick={onBack}
-          className="swiss-btn-secondary px-4 py-2 text-[13px]"
-        >
-          ← Back
-        </button>
+      <div>
         <button
           type="button"
           disabled={Boolean(wizard.parsedRisk.error)}
           onClick={onContinue}
-          className="swiss-btn-primary px-6 py-2.5 text-[13px] disabled:opacity-45"
+          className="swiss-btn-primary w-full disabled:opacity-45"
         >
-          Review desk →
+          Review desk <span aria-hidden="true">→</span>
         </button>
       </div>
 

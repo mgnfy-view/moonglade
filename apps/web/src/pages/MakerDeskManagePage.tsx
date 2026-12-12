@@ -1,3 +1,4 @@
+import { TokenIcon } from '../components/shared/TokenIcon'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { formatUnits, type Address } from 'viem'
@@ -110,7 +111,7 @@ export function MakerDeskManagePage() {
           <header className="border-b border-hairline pb-6">
             <div className="flex flex-wrap items-center gap-3">
               <h1 className="text-[32px] font-medium tracking-[-0.02em] text-ink">
-                {snap.loanToken.symbol} · {snap.collateralToken.symbol}
+                <TokenIcon address={snap.loanToken.address} /> {snap.loanToken.symbol} · <TokenIcon address={snap.collateralToken.address} /> {snap.collateralToken.symbol}
               </h1>
               {snap.desk.isMatured ? (
                 <StatusBadge label="Matured" tone="muted" />

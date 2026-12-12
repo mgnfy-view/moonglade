@@ -1,3 +1,4 @@
+import { Picker } from '../../../components/ui/Picker'
 import { useState, type Dispatch, type SetStateAction } from 'react'
 import { ConfirmActionDialog } from '../../../components/ui/ConfirmActionDialog'
 import type { useMakerDeskOps } from '../../../hooks/useMakerDeskOps'
@@ -146,18 +147,11 @@ export function DeskUnwindTab({
             </div>
 
             {snap.collateralOptions.length > 1 && (
-              <select
-                aria-label="Collateral asset to withdraw"
-                value={withdrawColIndex}
-                onChange={(e) => setWithdrawColIndex(Number(e.target.value))}
-                className="h-9 border border-hairline bg-canvas px-2.5 text-[12px] text-ink"
-              >
-                {snap.collateralOptions.map((opt) => (
-                  <option key={opt.index} value={opt.index}>
-                    {opt.token.symbol}
-                  </option>
-                ))}
-              </select>
+              <Picker label="Collateral asset to withdraw" value={String(withdrawColIndex)}
+                className="min-h-10 border border-hairline bg-canvas px-3 text-[13px]"
+                onChange={value => setWithdrawColIndex(Number(value))}
+                options={snap.collateralOptions.map(opt => ({ value: String(opt.index),
+                  tokens: [opt.token.address], label: opt.token.symbol }))} />
             )}
           </div>
 

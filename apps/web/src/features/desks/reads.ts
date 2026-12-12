@@ -10,7 +10,7 @@ import {
   routerAbi,
 } from '../../lib/abis'
 import { publicClient } from '../../lib/client'
-import { CONTRACTS, supportsMarketChain, MATURITY_BUFFER_SECONDS, WAD, ZERO_BYTES32 } from '../../lib/contracts'
+import { CHAIN, CONTRACTS, supportsMarketChain, MATURITY_BUFFER_SECONDS, WAD, ZERO_BYTES32 } from '../../lib/contracts'
 import { decodeYieldSpaceParams } from '../../lib/curve'
 import { scanDeskHistory, validateHookCode } from '../../lib/discovery'
 import { getRuntimeEnvironment } from '../../lib/environment'
@@ -90,6 +90,25 @@ async function readCollateralOptions(
   )
 }
 
+export function marketRestriction(market: MidnightMarket, timestamp: bigint, hasNote = false) {
+  let ineligibleReason: string | null = null
+  if (market.chainId !== BigInt(CHAIN.id) && !(hasNote && supportsMarketChain(market.chainId))) {
+    ineligibleReason = `Market targets unsupported chain ${market.chainId.toString()}.`
+  } else if (!isAddressEqual(market.midnight, CONTRACTS.midnight)) {
+    ineligibleReason = 'Market belongs to a different Midnight deployment.'
+  } else if (market.enterGate !== zeroAddress || market.liquidatorGate !== zeroAddress) {
+    ineligibleReason = 'Gated Midnight markets are not supported by MoongladeNoteFactory.'
+  } else if (market.collateralParams.length === 0) {
+    ineligibleReason = 'Market has no collateral parameters configured.'
+  } else if (timestamp >= market.maturity) {
+    ineligibleReason = 'Market has already matured.'
+  } else if (timestamp >= market.maturity - BigInt(MATURITY_BUFFER_SECONDS)) {
+    ineligibleReason = 'Market is within the 24-hour pre-maturity cutoff.'
+  }
+
+  return ineligibleReason
+}
+
 export async function loadMidnightMarket(marketId: Hex): Promise<{
   marketId: Hex
   market: MidnightMarket
@@ -127,21 +146,7 @@ export async function loadMidnightMarket(marketId: Hex): Promise<{
     }),
   ])
 
-  let ineligibleReason: string | null = null
-  if (!supportsMarketChain(market.chainId)) {
-    ineligibleReason = `Market targets unsupported chain ${market.chainId.toString()}.`
-  } else if (!isAddressEqual(market.midnight, CONTRACTS.midnight)) {
-    ineligibleReason = 'Market belongs to a different Midnight deployment.'
-  } else if (market.enterGate !== zeroAddress || market.liquidatorGate !== zeroAddress) {
-    ineligibleReason = 'Gated Midnight markets are not supported by MoongladeNoteFactory.'
-  } else if (market.collateralParams.length === 0) {
-    ineligibleReason = 'Market has no collateral parameters configured.'
-  } else if (block.timestamp >= market.maturity) {
-    ineligibleReason = 'Market has already matured.'
-  } else if (block.timestamp >= market.maturity - BigInt(MATURITY_BUFFER_SECONDS)) {
-    ineligibleReason = 'Market is within the 24-hour pre-maturity cutoff.'
-  }
-
+  const ineligibleReason = marketRestriction(market, block.timestamp, noteAddress !== zeroAddress)
   const existingNote = noteAddress !== zeroAddress ? noteAddress : null
   if (existingNote) registerKnownNoteAddress(existingNote)
   registerKnownMarketId(marketId)
@@ -163,6 +168,7 @@ export async function loadDeskSnapshot(
   hookAddress: Address,
   account?: Address,
   selectedBlock?: { number: bigint; timestamp: bigint },
+  borrowerIndex?: number,
 ): Promise<DeskSnapshot> {
   const block = selectedBlock ?? (await publicClient.getBlock())
   const at = { blockNumber: block.number }
@@ -299,9 +305,11 @@ export async function loadDeskSnapshot(
     readCollateralOptions(market as MidnightMarket, block.number),
   ])
 
-  const selectedIdx = configured ? Number(riskCfg.collateralIndex) : 0
-  const selectedCollateral = collateralOptions[selectedIdx] ?? collateralOptions[0]
-  if (!selectedCollateral) {
+  const makerIndex = configured ? Number(riskCfg.collateralIndex) : 0
+  const makerCollateral = collateralOptions[makerIndex]
+  const selectedIdx = borrowerIndex ?? makerIndex
+  const selectedCollateral = collateralOptions[selectedIdx]
+  if (!makerCollateral || !selectedCollateral) {
     throw new Error('No collateral options configured on Midnight market.')
   }
 
@@ -362,7 +370,7 @@ export async function loadDeskSnapshot(
       ...at,
     }),
     publicClient.readContract({
-      address: selectedCollateral.token.address,
+      address: makerCollateral.token.address,
       abi: erc20Abi,
       functionName: 'balanceOf',
       args: [maker],
@@ -436,7 +444,7 @@ export async function loadDeskSnapshot(
       ...at,
     }),
     publicClient.readContract({
-      address: selectedCollateral.token.address,
+      address: makerCollateral.token.address,
       abi: erc20Abi,
       functionName: 'allowance',
       args: [maker, hookAddress],
@@ -683,7 +691,7 @@ export async function loadDeskSnapshot(
       debt: makerDebt,
       credit: makerPosView[0],
       pendingFee: makerPosView[1],
-      postedCollateral: makerAllCollaterals[selectedIdx] ?? 0n,
+      postedCollateral: makerAllCollaterals[makerIndex] ?? 0n,
       allCollaterals: makerAllCollaterals,
       allowances: {
         hookAuthorized: makerHookAuth,
