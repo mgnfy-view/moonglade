@@ -1,9 +1,10 @@
 export const APP_NAV_ITEMS = [
-  { label: 'Markets', to: '/markets' },
+  { label: 'Swap', to: '/swap' },
   { label: 'Portfolio', to: '/portfolio' },
   { label: 'Make markets', to: '/maker' },
-  { label: 'Docs', to: '/docs' },
 ] as const
+
+export const DOCS_LINK = { label: 'Docs', to: '/docs' } as const
 
 export const HERO_COPY = {
   headlinePrimary: 'Lend or borrow at a fixed rate,',
@@ -11,9 +12,9 @@ export const HERO_COPY = {
   description:
     'Choose a term, see your rate and trade in one swap. A market maker takes the other side, so you don’t have to wait for a matching order.',
   primaryCta: 'Try the demo',
-  primaryTo: '/markets?env=demo',
-  secondaryCta: 'View Base markets',
-  secondaryTo: '/markets?env=mainnet',
+  primaryTo: '/swap?env=demo',
+  secondaryCta: 'Swap on Base',
+  secondaryTo: '/swap?env=mainnet',
 } as const
 
 // Illustrative cash flows. The early sale uses a hypothetical bid before maturity.
@@ -27,7 +28,7 @@ export const FLOW_SPECS = [
     to: 'At maturity',
     amounts: [98, 100],
     outcome: 'You earn 2 USDC in interest over the loan term.',
-    route: '/markets?mode=lend',
+    route: '/swap?mode=lend',
     ctaLabel: 'Compare lending rates',
   },
   {
@@ -39,7 +40,7 @@ export const FLOW_SPECS = [
     to: 'You owe at maturity',
     amounts: [97, 100],
     outcome: 'Borrowing costs 3 USDC over the term. Your collateral can be liquidated.',
-    route: '/markets?mode=borrow',
+    route: '/swap?mode=borrow',
     ctaLabel: 'Compare borrowing rates',
   },
   {
@@ -51,7 +52,7 @@ export const FLOW_SPECS = [
     to: 'You receive if you sell',
     amounts: [98, 99.5],
     outcome: 'At this price, you earn 1.5 USDC without waiting for maturity. Your return depends on the sale price.',
-    route: '/markets?mode=sell',
+    route: '/swap?mode=sell',
     ctaLabel: 'Check a sale price',
   },
 ] as const

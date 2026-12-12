@@ -3,7 +3,7 @@ import * as Dialog from '@radix-ui/react-dialog'
 import { CornerDownLeft, Search } from 'lucide-react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { DOCS_ENTRIES } from 'virtual:moonglade-docs'
-import { APP_NAV_ITEMS } from '../../content/landing'
+import { APP_NAV_ITEMS, DOCS_LINK } from '../../content/landing'
 import { LANDING_SECTIONS, useLandingScroll } from '../../hooks/useSectionScroll'
 import { useTheme } from '../../theme/ThemeProvider'
 
@@ -52,7 +52,7 @@ export function CommandPalette({
       action: () => navigate('/'),
     })
 
-    for (const item of APP_NAV_ITEMS) {
+    for (const item of [...APP_NAV_ITEMS, DOCS_LINK]) {
       list.push({
         id: `route-${item.to}`,
         title: item.label,

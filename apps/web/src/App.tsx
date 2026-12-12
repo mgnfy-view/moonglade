@@ -1,29 +1,19 @@
 import { lazy, Suspense, useEffect } from 'react'
 import { QueryErrorResetBoundary } from '@tanstack/react-query'
-import { Navigate, Route, Routes, useLocation, useSearchParams } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { ErrorBoundary } from './ErrorBoundary'
 import { AppShell } from './components/layout/AppShell'
 import { PanelSkeleton, Skeleton } from './components/ui/Skeleton'
 import { LandingScrollProvider } from './hooks/useSectionScroll'
-import { getActiveDefaultDeskHook } from './lib/environment'
 import LandingPage from './pages/LandingPage'
 import { useEnvironment } from './theme/EnvironmentProvider'
 
-const MarketsPage = lazy(() => import('./pages/MarketsPage'))
-const DeskPage = lazy(() => import('./pages/DeskPage'))
+const SwapPage = lazy(() => import('./pages/SwapPage'))
 const PortfolioPage = lazy(() => import('./pages/PortfolioPage'))
-const MakerDashboardPage = lazy(() => import('./pages/MakerDashboardPage'))
+const MakerPage = lazy(() => import('./pages/MakerPage'))
 const MakerNewDeskPage = lazy(() => import('./pages/MakerNewDeskPage'))
 const MakerDeskManagePage = lazy(() => import('./pages/MakerDeskManagePage'))
 const DocsPage = lazy(() => import('./docs/DocsPage'))
-
-function SwapRedirect() {
-  const [params] = useSearchParams()
-  const qs = params.toString()
-  const desk = getActiveDefaultDeskHook()
-  if (!desk) return <Navigate to="/markets" replace />
-  return <Navigate to={`/desks/${desk}${qs ? `?${qs}` : ''}`} replace />
-}
 
 function RouteFallback() {
   return (
@@ -60,12 +50,12 @@ function RouteContent() {
           <Suspense fallback={<RouteFallback />}>
             <Routes>
               <Route path="/" element={<LandingPage />} />
-              <Route path="/markets" element={<MarketsPage />} />
-              <Route path="/makers" element={<MarketsPage />} />
-              <Route path="/desks/:hookAddress" element={<DeskPage />} />
-              <Route path="/swap" element={<SwapRedirect />} />
+              <Route path="/markets" element={<SwapPage />} />
+              <Route path="/makers" element={<SwapPage />} />
+              <Route path="/desks/:hookAddress" element={<SwapPage />} />
+              <Route path="/swap" element={<SwapPage />} />
               <Route path="/portfolio" element={<PortfolioPage />} />
-              <Route path="/maker" element={<MakerDashboardPage />} />
+              <Route path="/maker" element={<MakerPage />} />
               <Route path="/maker/new" element={<MakerNewDeskPage />} />
               <Route path="/maker/desks/:hookAddress" element={<MakerDeskManagePage />} />
               <Route path="/docs" element={<DocsPage />} />
