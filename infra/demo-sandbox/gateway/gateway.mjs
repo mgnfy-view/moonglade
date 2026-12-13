@@ -1,3 +1,5 @@
+import { execFile } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import { parseFunding } from './faucet.mjs'
 import { existsSync, readFileSync } from 'node:fs'
 import {
@@ -85,6 +87,20 @@ function readJsonBody(req, maxBytes = 512 * 1024) {
     })
     req.on('error', reject)
   })
+}
+
+// Refresh on demand without blocking reads or running any fixture transactions.
+let refreshing = false
+let nextRefresh = 0
+function refreshDirectory() {
+  if (refreshing || Date.now() < nextRefresh) return
+  refreshing = true
+  execFile(process.execPath, [fileURLToPath(new URL('./seed.mjs', import.meta.url)), '--refresh-only'],
+    { timeout: 300_000 }, error => {
+      refreshing = false
+      nextRefresh = Date.now() + (error ? 60_000 : 600_000)
+      if (error) console.warn('[demo] Directory refresh failed. Keeping the last snapshot.')
+    })
 }
 
 function readManifest() {
@@ -245,6 +261,7 @@ export async function handleGateway(req, res) {
         error: 'Sandbox fixtures are not seeded yet. Run ./seed-demo-sandbox.sh on the host.',
       })
     }
+    refreshDirectory()
     return sendJson(res, req, 200, manifest)
   }
 

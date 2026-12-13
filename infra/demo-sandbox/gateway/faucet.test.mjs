@@ -35,3 +35,32 @@ test('funds only known addresses, respecting decimals even for duplicate symbols
   }
   for (const key of [address(8), 'TEST', undefined]) assert.equal(parseFunding(manifest, key, '1'), null)
 })
+
+test('read-only refresh keeps separate maturities and excludes unfunded assets', async t => {
+  const { stockFaucet } = await import('./faucet.mjs')
+  const id = n => '0x' + String(n).padStart(64, '0')
+  t.mock.method(globalThis, 'fetch', async () => Response.json({data: [1, 2].map(n => ({
+    chain_id: 8453, market_id: id(n), maturity: 100000 + n,
+    enter_gate: zeroAddress, liquidator_gate: zeroAddress,
+  }))}))
+  const client = {
+    getBlock: async () => ({ timestamp: 0n }),
+    readContract: async ({ address: token, functionName, args }) => {
+      switch (functionName) {
+        case 'toMarket': return { ...market, maturity: args[0] === id(1) ? 100001n : 100002n }
+        case 'balanceOf': return token === market.loanToken ? 100n : 0n
+        case 'symbol': return 'TOKEN'
+        case 'decimals': return 6
+        case 'isMoongladeNote': return false
+        default: throw new Error(functionName)
+      }
+    },
+    simulateContract: async () => ({ result: true }),
+  }
+  const result = await stockFaucet({ client, source: address(7), forkMarkets: [id(3)], manifest: {
+    chainId: 8453, contracts: { midnight, weth: address(6) }, faucetTreasury: address(5),
+    deskA: { marketId: id(1) },
+  } })
+  assert.ok([1, 2, 3].every(n => result.marketIds.includes(id(n))))
+  assert.deepEqual(result.faucetTokens.map(token => token.address), [market.loanToken])
+})

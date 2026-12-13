@@ -12,9 +12,11 @@ Self-hosted Base mainnet fork (`chainId: 8453`) running on an Ubuntu Docker host
 
 ## Faucet discovery
 
-Each seed run refreshes the manifest, including when the existing desks are reused. The seeder reads up to ten pages of the Morpho Midnight directory for Base, checks markets on the fork and includes the configured desk markets even if the directory is unavailable. Loan tokens and collateral are deduplicated by address. The seeder skips registered Moonglade notes, unsupported token metadata and assets it cannot stock and simulate transferring. The gateway checks each request against the manifest and the current treasury balance.
+The manifest includes the Anvil fork block, verified market IDs and funded tokens. Discovery combines the paginated Midnight directory for Base, previous market IDs, configured desks and market creation events since the fork. Each maturity is checked separately against Midnight on the fork.
 
-Publish the gateway and web client together. Refresh the manifest with the updated seeder and reload the web app. The browser submits the selected manifest address as `tokenAddress`. A symbol alone cannot identify a token.
+Reading the manifest triggers a background refresh at most once per ten minutes after success. The gateway serves the last snapshot while refreshing and retries after one minute on failure. The refresh only reads the chain. Running the seeder explicitly can also stock new tokens. Loan tokens and collateral are deduplicated by address. The seeder skips registered Moonglade notes, unsupported token metadata and assets it cannot stock and simulate transferring. The gateway checks each request against the manifest and the current treasury balance.
+
+Publish the gateway and web client together. The web client refreshes the manifest every two minutes and when demo settings open. The browser submits the selected manifest address as `tokenAddress`. A symbol alone cannot identify a token.
 
 ## Server Commands
 

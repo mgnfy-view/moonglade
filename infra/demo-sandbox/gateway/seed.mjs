@@ -463,6 +463,14 @@ async function main() {
     throw new Error('Base mainnet contracts are not reachable on the Anvil fork.')
   }
 
+  if (process.argv.includes('--refresh-only')) {
+    const existing = JSON.parse(readFileSync(MANIFEST_PATH, 'utf8'))
+    if (existing.chainId !== CHAIN_ID || existing.faucetTreasury !== treasuryAccount.address) {
+      throw new Error('Sandbox identity changed.')
+    }
+    return publishManifest(existing, true)
+  }
+
   if (await isExistingManifestValid()) {
     const existing = JSON.parse(readFileSync(MANIFEST_PATH, 'utf8'))
     if (existing.faucetTreasury !== treasuryAccount.address || existing.chainId !== CHAIN_ID) {
@@ -827,27 +835,53 @@ async function main() {
   await publishManifest(manifest)
 }
 
-async function publishManifest(manifest) {
-  // Stock the isolated fork only. Never accept a source or token from the browser.
+async function publishManifest(manifest, readOnly = false) {
   const source = '0xbbbbbbbbbb9cc5e90e3b3af64bdaf62c37eeffcb'
   const info = await rpc('anvil_nodeInfo', [])
-  if (!info.forkConfig?.forkBlockNumber) throw new Error('Expected a forked Anvil node.')
-  await rpc('anvil_setBalance', [source, toHex(parseEther('2'))])
-  await rpc('anvil_impersonateAccount', [source])
-  try {
-    const forkWallet = createWalletClient({ account: source, chain, transport: http(ANVIL_URL) })
-    manifest.faucetTokens = await stockFaucet({
-      client: publicClient, midnightAbi, manifest, source,
-      transfer: (address, amount) => sendAndConfirm(forkWallet, {
-        address, abi: usdcAbi, functionName: 'transfer', args: [treasuryAccount.address, amount], gas: 300000n,
-      }),
+  const forkBlock = Number(info.forkConfig?.forkBlockNumber)
+  if (!Number.isSafeInteger(forkBlock) || forkBlock <= 0 || await publicClient.getChainId() !== CHAIN_ID) {
+    throw new Error('Expected the configured Anvil fork.')
+  }
+  const forkMarkets = []
+  const tip = await publicClient.getBlockNumber()
+  const event = {
+    type: 'event', name: 'MarketCreated', inputs: [
+      { name: 'market', type: 'tuple', components: MARKET_COMPONENTS, indexed: false },
+      { name: 'id', type: 'bytes32', indexed: true },
+    ],
+  }
+  for (let fromBlock = BigInt(forkBlock) + 1n; fromBlock <= tip; fromBlock += 2000n) {
+    const logs = await publicClient.getLogs({
+      address: CONTRACTS.midnight, event, strict: true, fromBlock,
+      toBlock: fromBlock + 1999n < tip ? fromBlock + 1999n : tip,
     })
-  } finally {
-    await rpc('anvil_stopImpersonatingAccount', [source])
+    forkMarkets.push(...logs.map(log => log.args.id))
   }
 
+  const params = { client: publicClient, midnightAbi, manifest, source, forkMarkets }
+  let directory
+  if (readOnly) {
+    directory = await stockFaucet(params)
+    // A concurrent seed may have replaced the fork or published a new inventory.
+    if (JSON.stringify(JSON.parse(readFileSync(MANIFEST_PATH, 'utf8'))) !== JSON.stringify(manifest)) return
+  } else {
+    await rpc('anvil_setBalance', [source, toHex(parseEther('2'))])
+    await rpc('anvil_impersonateAccount', [source])
+    try {
+      const forkWallet = createWalletClient({ account: source, chain, transport: http(ANVIL_URL) })
+      directory = await stockFaucet({
+        ...params,
+        transfer: (address, amount) => sendAndConfirm(forkWallet, {
+          address, abi: usdcAbi, functionName: 'transfer', args: [treasuryAccount.address, amount], gas: 300000n,
+        }),
+      })
+    } finally {
+      await rpc('anvil_stopImpersonatingAccount', [source])
+    }
+  }
+  Object.assign(manifest, directory, { forkBlock })
   mkdirSync(dirname(MANIFEST_PATH), { recursive: true })
-  const tmpPath = `${MANIFEST_PATH}.tmp`
+  const tmpPath = `${MANIFEST_PATH}.${process.pid}.tmp`
   writeFileSync(tmpPath, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8')
   renameSync(tmpPath, MANIFEST_PATH)
   console.log(`[seed] Wrote manifest to ${MANIFEST_PATH}`)

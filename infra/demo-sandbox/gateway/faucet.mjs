@@ -7,11 +7,11 @@ const noteRegistry = parseAbi(['function isMoongladeNote(address) view returns (
 // Index data only prioritizes candidate IDs. Token addresses come from Midnight.
 async function candidates(timestamp) {
   const ids = new Set([bitcoinMarketId])
-  const seen = new Set()
+  const cursors = new Set()
   const url = new URL('https://api.morpho.org/v0/midnight/markets?chain_id=8453&limit=100')
-  const signal = AbortSignal.timeout(15000)
+  const signal = AbortSignal.timeout(60000)
   try {
-    for (let page = 0; page < 10; page++) {
+    while (!signal.aborted) {
       const response = await fetch(url, { signal })
       if (!response.ok) throw new Error('Index unavailable')
       const { data, cursor } = await response.json()
@@ -19,12 +19,10 @@ async function candidates(timestamp) {
         if (row.chain_id !== 8453 || row.maturity <= Number(timestamp) + 86400 ||
             row.enter_gate !== zeroAddress || row.liquidator_gate !== zeroAddress ||
             !/^0x[0-9a-f]{64}$/i.test(row.market_id)) continue
-        const pair = [row.loan_token, ...row.collaterals.map(c => c.token)].join(':').toLowerCase()
-        if (seen.has(pair)) continue
-        seen.add(pair)
         ids.add(row.market_id)
       }
-      if (!cursor || cursor === url.searchParams.get('cursor')) break
+      if (!cursor || cursors.has(cursor)) break
+      cursors.add(cursor)
       url.searchParams.set('cursor', cursor)
     }
   } catch {
@@ -49,16 +47,26 @@ export function marketAssets(markets, midnight, timestamp, chainId) {
   return assets
 }
 
-export async function stockFaucet({ client, midnightAbi, manifest, source, transfer }) {
+export async function stockFaucet({ client, midnightAbi, manifest, source, transfer, forkMarkets = [] }) {
   const { contracts, faucetTreasury: treasury, deskA, chainId } = manifest
   const { timestamp } = await client.getBlock()
-  const ids = [...new Set([deskA.marketId, ...(manifest.offers ?? []).map(o => o.marketId), ...await candidates(timestamp)])]
+  const ids = [...new Set([
+    deskA.marketId, ...(manifest.offers ?? []).map(o => o.marketId),
+    ...(manifest.marketIds ?? []), ...forkMarkets, ...await candidates(timestamp),
+  ])]
   const read = (address, functionName, args = []) => client.readContract({ address, abi: erc20Abi, functionName, args })
   const markets = []
+  const marketIds = []
   for (let i = 0; i < ids.length; i += 8) {
     const batch = await Promise.allSettled(ids.slice(i, i + 8).map(id =>
       client.readContract({ address: contracts.midnight, abi: midnightAbi, functionName: 'toMarket', args: [id] })))
-    for (const result of batch) if (result.status === 'fulfilled') markets.push(result.value)
+    batch.forEach((result, offset) => {
+      if (result.status !== 'fulfilled') return
+      const market = result.value
+      if (market.loanToken === zeroAddress || !marketAssets([market], contracts.midnight, timestamp, chainId).size) return
+      markets.push(market)
+      if (market.chainId === BigInt(chainId)) marketIds.push(ids[i + offset])
+    })
   }
 
   const inventory = []
@@ -68,7 +76,7 @@ export async function stockFaucet({ client, midnightAbi, manifest, source, trans
       const [symbol, decimals, isNote, balance, available] = await Promise.all([
         read(address, 'symbol'), read(address, 'decimals'),
         client.readContract({ address: contracts.factory, abi: noteRegistry, functionName: 'isMoongladeNote', args: [address] }),
-        read(address, 'balanceOf', [treasury]), read(address, 'balanceOf', [source]),
+        read(address, 'balanceOf', [treasury]), transfer ? read(address, 'balanceOf', [source]) : 0n,
       ])
       if (isNote || /^mgnote/i.test(symbol) || !/^[A-Za-z0-9._+-]{1,24}$/.test(symbol) || decimals > 18) continue
       const unit = 10n ** BigInt(decimals)
@@ -76,11 +84,12 @@ export async function stockFaucet({ client, midnightAbi, manifest, source, trans
         : decimals === 8 ? unit / 10n : 10000n * unit
       // Leave at least 75% of the source balance intact on this isolated fork.
       const target = batchSize * (decimals === 8 ? 200n : 20n)
-      if (balance === 0n && available >= 4n) {
+      let stock = balance
+      if (transfer && balance === 0n && available >= 4n) {
         const amount = available / 4n < target ? available / 4n : target
         await transfer(address, amount)
+        stock = await read(address, 'balanceOf', [treasury])
       }
-      const stock = await read(address, 'balanceOf', [treasury])
       if (!stock) continue
       const check = await client.simulateContract({
         address, abi: erc20Abi, functionName: 'transfer', args: [source, stock < unit ? stock : unit], account: treasury,
@@ -93,7 +102,7 @@ export async function stockFaucet({ client, midnightAbi, manifest, source, trans
   }
   if (!inventory.length) throw new Error('No fundable Midnight assets found on this fork.')
   console.log('[seed] Available faucet assets:', inventory.map(t => t.symbol).join(', '))
-  return inventory
+  return { faucetTokens: inventory, marketIds }
 }
 
 export function parseFunding(manifest, tokenAddress, amount) {
