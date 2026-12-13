@@ -40,7 +40,6 @@ function createMemoryStorage() {
 const SAMPLE_MANIFEST: DemoManifest = {
   chainId: 8453,
   seededAt: '2026-12-10T00:00:00.000Z',
-  faucetTreasury: '0x70997970C51812dc3A010C7d01b50e0d17dc79C8' as Address,
   deskA: {
     hook: '0x3ba6735f94ccc260b3323c749e42e1cbb5e06425' as Address,
     note: '0x1c98484DD2F116219fE919af98A7DC1568f1c7b1' as Address,

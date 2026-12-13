@@ -47,8 +47,8 @@ export function marketAssets(markets, midnight, timestamp, chainId) {
   return assets
 }
 
-export async function stockFaucet({ client, midnightAbi, manifest, source, transfer, forkMarkets = [] }) {
-  const { contracts, faucetTreasury: treasury, deskA, chainId } = manifest
+export async function discoverFaucet({ client, midnightAbi, manifest, forkMarkets = [] }) {
+  const { contracts, deskA, chainId } = manifest
   const { timestamp } = await client.getBlock()
   const ids = [...new Set([
     deskA.marketId, ...(manifest.offers ?? []).map(o => o.marketId),
@@ -73,28 +73,12 @@ export async function stockFaucet({ client, midnightAbi, manifest, source, trans
   const assets = marketAssets(markets, contracts.midnight, timestamp, chainId)
   for (const [address, collateralOnly] of assets) {
     try {
-      const [symbol, decimals, isNote, balance, available] = await Promise.all([
+      const [symbol, decimals, isNote] = await Promise.all([
         read(address, 'symbol'), read(address, 'decimals'),
         client.readContract({ address: contracts.factory, abi: noteRegistry, functionName: 'isMoongladeNote', args: [address] }),
-        read(address, 'balanceOf', [treasury]), transfer ? read(address, 'balanceOf', [source]) : 0n,
+        read(address, 'balanceOf', [manifest.deskA.maker]),
       ])
       if (isNote || /^mgnote/i.test(symbol) || !/^[A-Za-z0-9._+-]{1,24}$/.test(symbol) || decimals > 18) continue
-      const unit = 10n ** BigInt(decimals)
-      const batchSize = address.toLowerCase() === contracts.weth.toLowerCase() ? 5n * unit
-        : decimals === 8 ? unit / 10n : 10000n * unit
-      // Leave at least 75% of the source balance intact on this isolated fork.
-      const target = batchSize * (decimals === 8 ? 200n : 20n)
-      let stock = balance
-      if (transfer && balance === 0n && available >= 4n) {
-        const amount = available / 4n < target ? available / 4n : target
-        await transfer(address, amount)
-        stock = await read(address, 'balanceOf', [treasury])
-      }
-      if (!stock) continue
-      const check = await client.simulateContract({
-        address, abi: erc20Abi, functionName: 'transfer', args: [source, stock < unit ? stock : unit], account: treasury,
-      })
-      if (!check.result) continue
       inventory.push({ address, symbol, decimals, collateralOnly })
     } catch {
       console.warn('[seed] Skipping unavailable faucet token', address)

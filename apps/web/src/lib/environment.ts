@@ -15,7 +15,6 @@ export type AppEnvironmentMode = 'mainnet' | 'demo'
 export interface DemoManifest {
   chainId: number
   seededAt: string
-  faucetTreasury: Address
   forkBlock?: number
   marketIds?: Hex[]
   faucetTokens?: Array<{ symbol: string; address: Address; decimals: number; collateralOnly?: boolean }>
@@ -44,7 +43,6 @@ export interface FundSandboxResponse {
   chainId: number
   symbol: string
   amount: string
-  hash: Hex
   gasAdded: boolean
 }
 

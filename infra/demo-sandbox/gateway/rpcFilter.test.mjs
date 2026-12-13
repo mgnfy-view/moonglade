@@ -23,6 +23,8 @@ test('allows standard wallet & Otterscan RPC methods', () => {
 test('blocks all Anvil, EVM, debug, and unlocked signer methods', () => {
   for (const method of [
     'anvil_setBalance',
+    'anvil_dealERC20',
+    'anvil_setERC20Balance',
     'anvil_impersonateAccount',
     'evm_increaseTime',
     'evm_setNextBlockTimestamp',

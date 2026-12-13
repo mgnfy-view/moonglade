@@ -4,14 +4,14 @@ import { parseFunding } from './faucet.mjs'
 import { existsSync, readFileSync } from 'node:fs'
 import {
   createPublicClient,
-  createWalletClient,
+  erc20Abi,
+  maxUint256,
+  toHex,
   http as viemHttp,
   isAddress,
-  parseAbi,
   parseEther,
   zeroAddress,
 } from 'viem'
-import { privateKeyToAccount } from 'viem/accounts'
 import { base } from 'viem/chains'
 import { validateRpcPayload } from './rpcFilter.mjs'
 
@@ -19,22 +19,9 @@ const ANVIL_URL = process.env.ANVIL_URL || 'http://anvil:8545'
 const MANIFEST_PATH = process.env.MANIFEST_PATH || '/data/demo-manifest.json'
 const CHAIN_ID = Number(process.env.DEMO_CHAIN_ID || 8453)
 const CORS_ALLOWED_ORIGINS = process.env.CORS_ALLOWED_ORIGINS || '*'
-const TREASURY_PK =
-  process.env.DEMO_TREASURY_PRIVATE_KEY ||
-  '0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d'
-
-const erc20Abi = parseAbi([
-  'function balanceOf(address owner) view returns (uint256)',
-  'function transfer(address to, uint256 value) returns (bool)',
-])
-
-const chain = { ...base, id: CHAIN_ID }
-const treasuryAccount = privateKeyToAccount(TREASURY_PK)
-const publicClient = createPublicClient({ chain, transport: viemHttp(ANVIL_URL, { timeout: 20_000 }) })
-const treasuryWallet = createWalletClient({
-  account: treasuryAccount,
-  chain,
-  transport: viemHttp(ANVIL_URL, { timeout: 20_000 }),
+const publicClient = createPublicClient({
+  chain: { ...base, id: CHAIN_ID },
+  transport: viemHttp(ANVIL_URL, { timeout: 20_000, retryCount: 0 }),
 })
 
 let fundQueue = Promise.resolve()
@@ -118,13 +105,19 @@ function enqueueFund(task) {
   return next
 }
 
-// Called inside the funding queue so simultaneous requests share a balance check.
+async function assertFork(manifest) {
+  const info = await publicClient.request({ method: 'anvil_nodeInfo', params: [] })
+  const block = Number(info.forkConfig?.forkBlockNumber)
+  if (!Number.isSafeInteger(block) || block <= 0 || block !== manifest.forkBlock ||
+      await publicClient.getChainId() !== CHAIN_ID) {
+    throw new Error('Unexpected demo fork.')
+  }
+}
+
 async function ensureGas(recipient, minimum, target) {
-  const balance = await publicClient.getBalance({ address: recipient })
-  if (balance >= minimum) return false
-  const hash = await treasuryWallet.sendTransaction({ to: recipient, value: target - balance, chain })
-  const receipt = await publicClient.waitForTransactionReceipt({ hash })
-  if (receipt.status !== 'success') throw new Error('Gas top-up failed.')
+  if (await publicClient.getBalance({ address: recipient }) >= minimum) return false
+  await publicClient.request({ method: 'anvil_setBalance', params: [recipient, toHex(target)] })
+  if (await publicClient.getBalance({ address: recipient }) < target) throw new Error('Gas top-up failed.')
   return true
 }
 
@@ -141,46 +134,49 @@ async function handleFund(req, res) {
     return sendJson(res, req, 400, { error: 'Provide a valid non-zero Ethereum address.' })
   }
 
-  if (body.gasOnly === true && body.tokenAddress === undefined && body.amount === undefined) {
-    if (readManifest()?.chainId !== CHAIN_ID) {
-      return sendJson(res, req, 503, { error: 'Demo network is not ready.' })
-    }
-    try {
-      const gasAdded = await enqueueFund(() => ensureGas(recipient, parseEther('0.02'), parseEther('0.03')))
-      return sendJson(res, req, 200, { ok: true, recipient, chainId: CHAIN_ID, gasAdded })
-    } catch {
-      return sendJson(res, req, 502, { error: 'Could not add demo gas. Please retry.' })
-    }
+  const manifest = readManifest()
+  if (manifest?.chainId !== CHAIN_ID || !manifest.forkBlock) {
+    return sendJson(res, req, 503, { error: 'Demo network is not ready.' })
+  }
+  const gasOnly = body.gasOnly === true
+  const request = parseFunding(manifest, body.tokenAddress, body.amount)
+  if (gasOnly ? body.tokenAddress !== undefined || body.amount !== undefined : !request) {
+    return sendJson(res, req, 400, { error: 'Choose a listed token and enter a positive amount with valid decimal precision.' })
   }
 
-  const request = parseFunding(readManifest(), body.tokenAddress, body.amount)
-  if (!request) return sendJson(res, req, 400, { error: 'Choose a listed token and enter a positive amount with valid decimal precision.' })
-  const { token, units } = request
-
   try {
+    // Serialize read/modify/write: Anvil sets an absolute balance, even for repeated requests.
     const result = await enqueueFund(async () => {
-      const balance = await publicClient.readContract({
-        address: token.address, abi: erc20Abi, functionName: 'balanceOf', args: [treasuryAccount.address],
-      })
-      if (balance < units) throw new Error('Insufficient demo funds. Try a smaller amount.')
-      const transfer = {
-        address: token.address, abi: erc20Abi, functionName: 'transfer', args: [recipient, units],
+      await assertFork(manifest)
+      const baseResult = { ok: true, recipient, chainId: CHAIN_ID }
+      if (gasOnly) {
+        const gasAdded = await ensureGas(recipient, parseEther('0.02'), parseEther('0.03'))
+        return { ...baseResult, gasAdded }
       }
-      const simulation = await publicClient.simulateContract({ ...transfer, account: treasuryAccount })
-      if (!simulation.result) throw new Error('Demo token transfer rejected.')
-      const needsGas = await ensureGas(recipient, parseEther('0.001'), parseEther('0.01'))
-      const hash = await treasuryWallet.writeContract(simulation.request)
-      const receipt = await publicClient.waitForTransactionReceipt({ hash })
-      if (receipt.status !== 'success') throw new Error('Demo token transfer failed.')
-      return { ok: true, recipient, chainId: CHAIN_ID, symbol: token.symbol, amount: body.amount,
-        hash, gasAdded: needsGas }
-    })
 
-    return sendJson(res, req, 200, result)
-  } catch (err) {
-    return sendJson(res, req, 502, {
-      error: err instanceof Error ? err.message : 'Faucet transfer failed.',
+      const { token, units } = request
+      const balance = () => publicClient.readContract({
+        address: token.address, abi: erc20Abi, functionName: 'balanceOf', args: [recipient],
+      })
+      const target = await balance() + units
+      if (target > maxUint256) return { error: 'The resulting token balance exceeds uint256.' }
+      const gasAdded = await ensureGas(recipient, parseEther('0.001'), parseEther('0.01'))
+      try {
+        await publicClient.request({
+          method: 'anvil_dealERC20', params: [recipient, token.address, toHex(target)],
+        })
+      } catch (err) {
+        if (err.details?.includes('no slot found')) {
+          return { error: 'Anvil cannot set balances for this token. Choose another token.' }
+        }
+        throw err
+      }
+      if (await balance() !== target) throw new Error('Token balance mismatch.')
+      return { ...baseResult, symbol: token.symbol, amount: body.amount, gasAdded }
     })
+    return sendJson(res, req, result.error ? 422 : 200, result)
+  } catch {
+    return sendJson(res, req, 502, { error: 'Could not verify demo funding. Check your balance before retrying.' })
   }
 }
 
@@ -247,7 +243,6 @@ export async function handleGateway(req, res) {
         chainId: CHAIN_ID,
         blockNumber: blockNumber.toString(),
         manifestReady: Boolean(manifest),
-        treasury: treasuryAccount.address,
       })
     } catch {
       return sendJson(res, req, 503, { ok: false, error: 'Anvil node unreachable.' })

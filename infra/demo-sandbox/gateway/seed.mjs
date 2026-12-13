@@ -1,4 +1,4 @@
-import { stockFaucet } from './faucet.mjs'
+import { discoverFaucet } from './faucet.mjs'
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import {
@@ -46,12 +46,6 @@ const CANONICAL_MARKET_ID = '0x2231090fb0a9859a42ec77b8db118af2f725d06471390e326
 const MAX_TICK = 6744n
 const WAD = 10n ** 18n
 const MAX_UINT256 = (1n << 256n) - 1n
-
-const BASE_USDC_WHALES = [
-  '0x3304E22DDaa22bCdC5fCa2269b418046aE7b566A',
-  '0x0B0A5886664376F59C351ba3f598C8A8B480A629',
-  '0xcdac0d6c6c59727a65f871236188350531885c43',
-]
 
 const MARKET_COMPONENTS = [
   { name: 'chainId', type: 'uint256' },
@@ -279,10 +273,6 @@ const aquaAbi = parseAbi([
 const usdcAbi = parseAbi([
   'function balanceOf(address owner) view returns (uint256)',
   'function approve(address spender, uint256 value) returns (bool)',
-  'function transfer(address to, uint256 value) returns (bool)',
-  'function masterMinter() view returns (address)',
-  'function configureMinter(address minter, uint256 minterAllowedAmount) returns (bool)',
-  'function mint(address to, uint256 amount) returns (bool)',
 ])
 
 const wethAbi = parseAbi([
@@ -381,77 +371,6 @@ async function isExistingManifestValid() {
   }
 }
 
-async function ensureUsdcFunds(targetAddress, amount) {
-  const current = await publicClient.readContract({
-    address: CONTRACTS.usdc,
-    abi: usdcAbi,
-    functionName: 'balanceOf',
-    args: [targetAddress],
-  })
-  if (current >= amount) return
-
-  try {
-    const masterMinter = await publicClient.readContract({
-      address: CONTRACTS.usdc,
-      abi: usdcAbi,
-      functionName: 'masterMinter',
-    })
-    await rpc('anvil_setBalance', [masterMinter, toHex(parseEther('2'))])
-    await rpc('anvil_impersonateAccount', [masterMinter])
-    const masterWallet = createWalletClient({
-      account: masterMinter,
-      chain,
-      transport: http(ANVIL_URL, { timeout: 30_000 }),
-    })
-    await sendAndConfirm(masterWallet, {
-      address: CONTRACTS.usdc,
-      abi: usdcAbi,
-      functionName: 'configureMinter',
-      args: [targetAddress, 50_000_000n * 10n ** 6n],
-    })
-    await rpc('anvil_stopImpersonatingAccount', [masterMinter])
-    await sendAndConfirm(treasuryWallet, {
-      address: CONTRACTS.usdc,
-      abi: usdcAbi,
-      functionName: 'mint',
-      args: [targetAddress, amount],
-    })
-    console.log('[seed] Minted USDC via FiatToken masterMinter.')
-    return
-  } catch (err) {
-    console.warn('[seed] masterMinter path unavailable, falling back to whale transfer:', err.message)
-  }
-
-  for (const whale of BASE_USDC_WHALES) {
-    const bal = await publicClient.readContract({
-      address: CONTRACTS.usdc,
-      abi: usdcAbi,
-      functionName: 'balanceOf',
-      args: [whale],
-    })
-    if (bal >= amount) {
-      await rpc('anvil_setBalance', [whale, toHex(parseEther('2'))])
-      await rpc('anvil_impersonateAccount', [whale])
-      const whaleWallet = createWalletClient({
-        account: whale,
-        chain,
-        transport: http(ANVIL_URL, { timeout: 30_000 }),
-      })
-      await sendAndConfirm(whaleWallet, {
-        address: CONTRACTS.usdc,
-        abi: usdcAbi,
-        functionName: 'transfer',
-        args: [targetAddress, amount],
-      })
-      await rpc('anvil_stopImpersonatingAccount', [whale])
-      console.log(`[seed] Funded USDC from whale ${whale}.`)
-      return
-    }
-  }
-
-  throw new Error('Unable to acquire USDC on the Base fork for demo treasury.')
-}
-
 async function main() {
   console.log(`[seed] Connecting to Anvil at ${ANVIL_URL} (chain ${CHAIN_ID})...`)
 
@@ -465,7 +384,7 @@ async function main() {
 
   if (process.argv.includes('--refresh-only')) {
     const existing = JSON.parse(readFileSync(MANIFEST_PATH, 'utf8'))
-    if (existing.chainId !== CHAIN_ID || existing.faucetTreasury !== treasuryAccount.address) {
+    if (existing.chainId !== CHAIN_ID || existing.deskA.maker !== treasuryAccount.address) {
       throw new Error('Sandbox identity changed.')
     }
     return publishManifest(existing, true)
@@ -473,7 +392,7 @@ async function main() {
 
   if (await isExistingManifestValid()) {
     const existing = JSON.parse(readFileSync(MANIFEST_PATH, 'utf8'))
-    if (existing.faucetTreasury !== treasuryAccount.address || existing.chainId !== CHAIN_ID) {
+    if (existing.deskA.maker !== treasuryAccount.address || existing.chainId !== CHAIN_ID) {
       throw new Error('Existing sandbox does not match the configured chain and treasury.')
     }
     await publishManifest(existing)
@@ -484,7 +403,13 @@ async function main() {
   await rpc('anvil_setBalance', [deployerAccount.address, toHex(parseEther('1000'))])
   await rpc('anvil_setBalance', [treasuryAccount.address, toHex(parseEther('1000'))])
 
-  await ensureUsdcFunds(treasuryAccount.address, 2_000_000n * 10n ** 6n)
+  const makerBalance = await publicClient.readContract({
+    address: CONTRACTS.usdc, abi: usdcAbi, functionName: 'balanceOf', args: [treasuryAccount.address],
+  })
+  const makerTarget = 2_000_000n * 10n ** 6n
+  if (makerBalance < makerTarget) {
+    await rpc('anvil_dealERC20', [treasuryAccount.address, CONTRACTS.usdc, toHex(makerTarget)])
+  }
 
   const currentWeth = await publicClient.readContract({
     address: CONTRACTS.weth,
@@ -813,7 +738,6 @@ async function main() {
   const manifest = {
     chainId: CHAIN_ID,
     seededAt: new Date().toISOString(),
-    faucetTreasury: treasuryAccount.address,
     deskA: {
       hook: hookAAddress,
       note: noteAAddress,
@@ -836,7 +760,6 @@ async function main() {
 }
 
 async function publishManifest(manifest, readOnly = false) {
-  const source = '0xbbbbbbbbbb9cc5e90e3b3af64bdaf62c37eeffcb'
   const info = await rpc('anvil_nodeInfo', [])
   const forkBlock = Number(info.forkConfig?.forkBlockNumber)
   if (!Number.isSafeInteger(forkBlock) || forkBlock <= 0 || await publicClient.getChainId() !== CHAIN_ID) {
@@ -858,27 +781,10 @@ async function publishManifest(manifest, readOnly = false) {
     forkMarkets.push(...logs.map(log => log.args.id))
   }
 
-  const params = { client: publicClient, midnightAbi, manifest, source, forkMarkets }
-  let directory
-  if (readOnly) {
-    directory = await stockFaucet(params)
-    // A concurrent seed may have replaced the fork or published a new inventory.
-    if (JSON.stringify(JSON.parse(readFileSync(MANIFEST_PATH, 'utf8'))) !== JSON.stringify(manifest)) return
-  } else {
-    await rpc('anvil_setBalance', [source, toHex(parseEther('2'))])
-    await rpc('anvil_impersonateAccount', [source])
-    try {
-      const forkWallet = createWalletClient({ account: source, chain, transport: http(ANVIL_URL) })
-      directory = await stockFaucet({
-        ...params,
-        transfer: (address, amount) => sendAndConfirm(forkWallet, {
-          address, abi: usdcAbi, functionName: 'transfer', args: [treasuryAccount.address, amount], gas: 300000n,
-        }),
-      })
-    } finally {
-      await rpc('anvil_stopImpersonatingAccount', [source])
-    }
-  }
+  const directory = await discoverFaucet({ client: publicClient, midnightAbi, manifest, forkMarkets })
+  // Never overwrite a manifest published by a concurrent seed.
+  if (readOnly && JSON.stringify(JSON.parse(readFileSync(MANIFEST_PATH, 'utf8'))) !== JSON.stringify(manifest)) return
+  delete manifest.faucetTreasury
   Object.assign(manifest, directory, { forkBlock })
   mkdirSync(dirname(MANIFEST_PATH), { recursive: true })
   const tmpPath = `${MANIFEST_PATH}.${process.pid}.tmp`

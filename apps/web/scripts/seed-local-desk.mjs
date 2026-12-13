@@ -1,7 +1,7 @@
 import { bitcoinMarketId } from '../../../infra/demo-sandbox/gateway/faucet.mjs'
 // Add competing quotes and collateral markets to the disposable localhost fork.
 import { readFileSync, writeFileSync, renameSync } from 'node:fs'
-import { createPublicClient, createTestClient, createWalletClient, encodeAbiParameters, erc20Abi, http, parseAbiParameters } from 'viem'
+import { createPublicClient, createTestClient, createWalletClient, encodeAbiParameters, erc20Abi, http, parseAbiParameters, toHex } from 'viem'
 import { foundry } from 'viem/chains'
 import { aquaAbi, hookAbi, midnightAbi, noteFactoryAbi, noteAbi, oracleAbi } from '../src/lib/abis.ts'
 import { MOONGLADE_DESK_HOOK_ARTIFACT as artifact } from '../src/lib/artifacts/moongladeDeskHook.ts'
@@ -71,7 +71,14 @@ if (bitcoin.token.toLowerCase() !== '0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf'
     bitcoinTemplate.loanToken.toLowerCase() !== contracts.usdc.toLowerCase() ||
     !await read(bitcoin.oracle, oracleAbi, 'price')) throw new Error('Invalid fork cbBTC market')
 
-if (!manifest.faucetTokens.some(t => t.address === bitcoin.token)) throw new Error('Missing demo cbBTC stock')
+if (!manifest.faucetTokens.some(t => t.address === bitcoin.token)) throw new Error('Missing demo cbBTC market')
+
+async function fundMaker(token, target) {
+  if (await read(token, erc20Abi, 'balanceOf', [maker]) < target) {
+    await node.request({ method: 'anvil_dealERC20', params: [maker, token, toHex(target)] })
+  }
+}
+await fundMaker(bitcoin.token, 20n * 10n ** 8n)
 
 const long = BigInt(deskA.maturity)
 const short = long - 90n * 86400n
@@ -84,6 +91,7 @@ const euro = manifest.faucetTokens.find(t => t.address === euroTemplate.loanToke
 const euroTerms = []
 if (euro && euro.decimals === 6 && euroTemplate.collateralParams[0].token.toLowerCase() === contracts.weth.toLowerCase()
     && await read(euroTemplate.collateralParams[0].oracle, oracleAbi, 'price')) {
+  await fundMaker(euro.address, 100_000n * unit)
   await write(euro.address, erc20Abi, 'approve', [contracts.aqua, 100_000n * unit])
   euroTerms.push([euroTemplate, short, 16], [euroTemplate, long, 19])
 } else {
