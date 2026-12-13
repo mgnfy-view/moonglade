@@ -16,6 +16,8 @@ export interface DemoManifest {
   chainId: number
   seededAt: string
   faucetTreasury: Address
+  forkBlock?: number
+  marketIds?: Hex[]
   faucetTokens?: Array<{ symbol: string; address: Address; decimals: number; collateralOnly?: boolean }>
   deskA: {
     hook: Address

@@ -4,7 +4,8 @@ import { erc20Abi, midnightAbi } from '../../lib/abis'
 import { publicClient } from '../../lib/client'
 import { CHAIN, CONTRACTS, MATURITY_BUFFER_SECONDS } from '../../lib/contracts'
 import { formatDateUtc, shortAddress } from '../../lib/curve'
-import { getRuntimeEnvironment } from '../../lib/environment'
+import { scanDeskHistory } from '../../lib/discovery'
+import { getDemoManifest, getRuntimeEnvironment } from '../../lib/environment'
 import { marketRestriction } from '../desks/reads'
 import { getKnownMarketIds } from '../desks/storage'
 
@@ -48,7 +49,16 @@ export async function discoverMarkets(signal: AbortSignal, start: string | null)
   const ids = new Set(start ? [] : getKnownMarketIds().map(id => id.toLowerCase() as Hex))
   let complete = true
   let next: string | null = null
-  if (getRuntimeEnvironment().mode === 'mainnet') {
+  const demo = getRuntimeEnvironment().mode === 'demo'
+  const snapshot = demo ? getDemoManifest()?.marketIds : undefined
+  if (!start) {
+    for (const id of snapshot ?? []) ids.add(id.toLowerCase() as Hex)
+    const history = await scanDeskHistory().catch(() => undefined)
+    for (const id of history?.marketIds ?? []) ids.add(id.toLowerCase() as Hex)
+    if (!history || history.warning) complete = false
+  }
+  // Hosted forks use Base's chain ID. Local forks only accept locally created markets.
+  if (CHAIN.id === base.id && !snapshot?.length) {
     try {
       next = await addCandidates(ids, Number(block.timestamp), signal, start)
     } catch (error) {
@@ -73,7 +83,8 @@ export async function discoverMarkets(signal: AbortSignal, start: string | null)
   })
   const eligible = checks.flatMap((check, i) => {
     if (check.status !== 'success') {
-      complete = false
+      // A newer Base market can legitimately be absent at the fork block.
+      if (!demo) complete = false
       return []
     }
     const market = check.result

@@ -130,13 +130,11 @@ describe('runtime environment switcher & demo sandbox isolation', () => {
     expect(getActiveDefaultDeskHook()).toBe(SAMPLE_MANIFEST.deskA.hook)
     expect(getActiveKnownMarkets().map((m) => m.marketId)).toEqual([
       SAMPLE_MANIFEST.deskA.marketId,
-      SAMPLE_MANIFEST.noteB.marketId,
     ])
     expect(getKnownDeskAddresses()).toEqual([SAMPLE_MANIFEST.deskA.hook])
     expect(getKnownNoteAddresses()).toEqual([SAMPLE_MANIFEST.deskA.note, SAMPLE_MANIFEST.noteB.note])
     expect(getKnownMarketIds()).toEqual([
       SAMPLE_MANIFEST.deskA.marketId,
-      SAMPLE_MANIFEST.noteB.marketId,
     ])
 
     // Switching back to mainnet restores mainnet desk registry cleanly

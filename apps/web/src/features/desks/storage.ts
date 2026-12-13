@@ -67,7 +67,7 @@ function noteSeeds(): Address[] {
   if (getRuntimeEnvironment().mode === 'demo') {
     const manifest = getDemoManifest()
     if (!manifest) return []
-    return [manifest.deskA.note, manifest.noteB.note].filter((addr): addr is Address =>
+    return [manifest.deskA.note, manifest.noteB.note, ...(manifest.offers ?? []).map(offer => offer.note)].filter((addr): addr is Address =>
       Boolean(addr && isAddress(addr)),
     )
   }

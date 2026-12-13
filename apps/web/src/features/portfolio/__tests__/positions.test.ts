@@ -56,19 +56,27 @@ describe('portfolio reads and balance display', () => {
   })
   afterEach(() => { vi.resetAllMocks(); setRuntimeEnvironment('mainnet') })
 
+  it('finds newly created notes from chain history without storage or a live desk', async () => {
+    vi.mocked(getKnownNoteAddresses).mockReturnValue([])
+    vi.mocked(discoverAllDesks).mockResolvedValue({ desks: [], failed: [], history: { ...history, notes: [first] } })
+    vi.mocked(loadNoteRedemptionState).mockResolvedValue(note(first, 5n))
+    const result = await loadPortfolioPositions(account, undefined, signal)
+    expect(result.notes.map(n => n.noteAddress)).toEqual([first])
+  })
+
   it('only shows empty balances after complete discovery and successful reads', async () => {
     vi.mocked(loadNoteRedemptionState).mockImplementation(async address => note(address, 0n))
     const complete = await loadPortfolioPositions(account, undefined, signal)
     expect(complete.status).toBe('complete')
     expect(renderResult(complete)).toContain('no balances in the tracked notes')
-    expect(renderResult(complete)).toContain('no debt or posted collateral in the tracked markets')
+    expect(renderResult(complete)).toContain('No debt or collateral in tracked markets')
 
     vi.mocked(discoverAllDesks).mockResolvedValue({ desks: [], failed: [], history: { ...history, low: discoveryStart + 1 } })
     const partial = await loadPortfolioPositions(account, complete, signal)
     const html = renderResult(partial)
     expect(html).toContain('Partial portfolio')
     expect(html).toContain('Retry')
-    expect(html).not.toMatch(/no balances in the tracked notes|no debt or posted collateral in the tracked markets|>0<\/p>/)
+    expect(html).not.toMatch(/no balances in the tracked notes|No debt or collateral in tracked markets|>0<\/p>/)
   })
 
   it('retains failed balances, updates successful balances, and recovers on retry', async () => {
@@ -111,6 +119,6 @@ describe('portfolio reads and balance display', () => {
     expect(result).toMatchObject({ status: 'unavailable', notes: [] })
     const html = page(client)
     expect(html).toContain('Portfolio unavailable')
-    expect(html).not.toMatch(/42 mgNOTE|no balances in the tracked notes|no debt or posted collateral in the tracked markets|>0<\/p>/)
+    expect(html).not.toMatch(/42 mgNOTE|no balances in the tracked notes|No debt or collateral in tracked markets|>0<\/p>/)
   })
 })

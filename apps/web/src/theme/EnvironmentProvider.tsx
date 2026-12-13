@@ -107,9 +107,10 @@ export function EnvironmentProvider({ children }: { children: ReactNode }) {
     fetchDemoManifest(AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]))
       .then((loaded) => {
         if (controller.signal.aborted) return
+        setManifestLoading(false)
+        if (JSON.stringify(loaded) === JSON.stringify(getDemoManifest())) return
         setDemoManifest(loaded)
         setManifestState(loaded)
-        setManifestLoading(false)
         void queryClient.invalidateQueries()
       })
       .catch(() => {
@@ -118,6 +119,15 @@ export function EnvironmentProvider({ children }: { children: ReactNode }) {
       })
     return () => controller.abort()
   }, [mode, manifestEpoch, queryClient])
+
+  // Keep an open session current without hiding the last successful result during a refresh.
+  useEffect(() => {
+    if (mode !== 'demo') return
+    const refresh = () => setManifestEpoch(epoch => epoch + 1)
+    const timer = window.setInterval(refresh, 120_000)
+    if (widgetOpen) refresh()
+    return () => window.clearInterval(timer)
+  }, [mode, widgetOpen])
 
   const clearFundingStatus = useCallback(() => {
     setFundError(null)

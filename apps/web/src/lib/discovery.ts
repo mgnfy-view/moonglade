@@ -1,13 +1,27 @@
 import { decodeAbiParameters, getAddress, isAddressEqual, keccak256, parseAbiParameters, parseAbiItem, slice, type Address, type Hex } from 'viem'
 import { CHAIN, CONTRACTS, LOCAL_FORK } from './contracts'
 import { publicClient } from './client'
-import { getRuntimeEnvironment } from './environment'
+import { getDemoManifest, getRuntimeEnvironment } from './environment'
+import { midnightAbi } from './abis'
 import { immutableOffsets, runtimeHash } from './artifacts/hookRuntime'
 
 export const discoveryStart = LOCAL_FORK ? 54_118_783 : 54_081_085
+export function historyStart() {
+  const forkBlock = getRuntimeEnvironment().mode === 'demo' ? getDemoManifest()?.forkBlock : undefined
+  return forkBlock === undefined ? discoveryStart : forkBlock + 1
+}
+
+const marketOutput = midnightAbi.find(item => item.type === 'function' && item.name === 'toMarket')!
+const marketCreated = {
+  type: 'event', name: 'MarketCreated',
+  inputs: [
+    { ...marketOutput.outputs[0], name: 'market', indexed: false },
+    { type: 'bytes32', name: 'id', indexed: true },
+  ],
+} as const
 const batch = 2000
 function getStoreKey(scopeKey: string) {
-  return `moonglade-history-v2:${scopeKey}:${CHAIN.id}:${CONTRACTS.router}`
+  return `moonglade-history-v3:${scopeKey}:${historyStart()}:${CHAIN.id}:${CONTRACTS.router}`
 }
 const shipped = parseAbiItem('event Shipped(address maker,address app,bytes32 strategyHash,bytes strategy)')
 const docked = parseAbiItem('event Docked(address maker,address app,bytes32 strategyHash)')
@@ -54,16 +68,19 @@ interface Index {
   hash: Hex
   events: Entry[]
   notes: Address[]
+  marketIds?: Hex[]
 }
 export type DeskHistory = Awaited<ReturnType<typeof scan>>
+const memoryHistory = new Map<string, Index>()
 const activeScans = new Map<string, Promise<DeskHistory>>()
 
 async function readRange(from: number, to: number) {
   const range = {fromBlock: BigInt(from), toBlock: BigInt(to), strict: true} as const
-  const [aqua, fills, notes] = await Promise.all([
+  const [aqua, fills, notes, markets] = await Promise.all([
     publicClient.getLogs({...range, address: CONTRACTS.aqua, events: [shipped,docked]}),
     publicClient.getLogs({...range, address: CONTRACTS.router, event: swap}),
     publicClient.getLogs({...range, address: CONTRACTS.factory, event: created}),
+    publicClient.getLogs({...range, address: CONTRACTS.midnight, event: marketCreated}),
   ])
   const events: Entry[] = []
   for (const log of aqua) {
@@ -75,7 +92,10 @@ async function readRange(from: number, to: number) {
   }
   for (const log of fills) events.push({kind:'Swapped', maker:log.args.maker,strategy:log.args.orderHash,
     block:Number(log.blockNumber),index:log.logIndex,tx:log.transactionHash})
-  return {events, notes: notes.map(log => log.args._wrapper)}
+  return {
+    events, notes: notes.map(log => log.args._wrapper),
+    marketIds: [...notes.map(log => log.args._marketId), ...markets.map(log => log.args.id)],
+  }
 }
 
 async function scan(scopeKey: string) {
@@ -86,6 +106,7 @@ async function scan(scopeKey: string) {
   try {
     index = typeof window !== 'undefined' ? JSON.parse(window.localStorage.getItem(storeKey) || 'null') : undefined
   } catch { /* storage unavailable */ }
+  index ??= memoryHistory.get(storeKey)
   if (index && (index.high > tip || (await publicClient.getBlock({blockNumber:BigInt(index.high)})).hash !== index.hash)) index = undefined
   let state: Index = index ?? {low:tip+1, high:tip, hash:head.hash, events:[], notes:[]}
   let warning = ''
@@ -97,13 +118,16 @@ async function scan(scopeKey: string) {
       const high = Math.min(tip, index.high + batch)
       ranges.push([index.high+1,high])
     }
-    if (state.low > discoveryStart) ranges.push([Math.max(discoveryStart,state.low-batch),state.low-1])
+    const start = historyStart()
+    if (state.low > start) ranges.push([Math.max(start,state.low-batch),state.low-1])
     for (const [from,to] of ranges) {
       const end = await publicClient.getBlock({blockNumber:BigInt(to)})
       const page = await readRange(from,to)
       if ((await publicClient.getBlock({blockNumber:BigInt(to)})).hash !== end.hash) throw Error('Chain changed during scan')
       state = {low:Math.min(state.low,from), high:Math.max(state.high,to), hash:to>=state.high ? end.hash : state.hash,
+        marketIds: [...new Set([...(state.marketIds ?? []), ...page.marketIds])],
         events:[...state.events,...page.events], notes:[...new Set([...state.notes,...page.notes])]}
+      memoryHistory.set(storeKey, state)
       try {
         if (typeof window !== 'undefined') window.localStorage.setItem(storeKey, JSON.stringify(state))
       } catch { /* browser storage may be disabled */ }

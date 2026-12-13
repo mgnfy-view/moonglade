@@ -1,5 +1,5 @@
 import type { Address } from 'viem'
-import { discoveryStart } from '../../lib/discovery'
+import { historyStart } from '../../lib/discovery'
 import {
   discoverAllDesks,
   getKnownNoteAddresses,
@@ -25,7 +25,7 @@ export async function loadPortfolioPositions(
   signal.throwIfAborted()
   const desks = discovery?.desks ?? []
   const history = discovery?.history
-  const discoveryIncomplete = !history || !!history.warning || history.low > discoveryStart ||
+  const discoveryIncomplete = !history || !!history.warning || history.low > historyStart() ||
     history.high < history.tip || Boolean(discovery?.failed.length)
 
   // Include this scan's results directly, even when browser storage is unavailable.
