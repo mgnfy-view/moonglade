@@ -18,6 +18,7 @@ export function StepDeployLaunch({
 }) {
   const [confirmDeployOpen, setConfirmDeployOpen] = useState(false)
 
+  const needsNote = wizard.marketInfo?.eligible && !wizard.resolvedNote && !wizard.hookAddress
   const steps = wizard.setupChecklist
   const completed = steps.filter(step => step.done).length
   const active = steps.find(step => step.active)
@@ -50,6 +51,15 @@ export function StepDeployLaunch({
         ))}
       </dl>
 
+      {needsNote && (
+        <div className="space-y-1">
+          <h2 className="text-base font-medium text-ink">Deploy the canonical mgNOTE first</h2>
+          <p className="text-sm leading-relaxed text-ink-secondary">
+            All desks in this market share one credit note. Deploy it once, then deploy your desk.
+          </p>
+        </div>
+      )}
+
       {!wizard.isConnected ? (
         <div className="flex flex-col gap-3">
           <span className="text-[13px] text-ink-muted">Connect the wallet that will own this desk.</span>
@@ -62,6 +72,16 @@ export function StepDeployLaunch({
           className="swiss-btn-primary h-11 w-full text-[13px]"
         >
           Switch network to Base
+        </button>
+      ) : needsNote ? (
+        <button
+          type="button"
+          disabled={wizard.busy || wizard.pendingDeployment}
+          onClick={() => void wizard.createCanonicalNote()}
+          className="swiss-btn-primary w-full disabled:opacity-45"
+        >
+          {wizard.busy ? 'Deploying canonical mgNOTE…' : 'Deploy canonical mgNOTE'}
+          <span aria-hidden="true">→</span>
         </button>
       ) : !wizard.hookAddress ? (
         <button

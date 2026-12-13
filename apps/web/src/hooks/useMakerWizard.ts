@@ -267,10 +267,12 @@ export function useMakerWizard(initialDraftId?: string) {
     collDecimals,
   ])
 
-  // Live YieldSpace preview from onchain YieldSpaceCurve contract
+  // YieldSpace only reads decimals from this address. A new mgNOTE inherits
+  // the loan token's precision and starts at par. Never use this fallback for writes.
+  const previewToken = resolvedNote ?? marketInfo?.loanToken.address
   const previewQuery = useQuery({
     queryKey: queryKeys.wizard.preview(
-      resolvedNote,
+      previewToken,
       parsedCurve.data,
       parsedCurve.vLoan,
       parsedCurve.vNote,
@@ -278,20 +280,23 @@ export function useMakerWizard(initialDraftId?: string) {
       marketInfo?.timestamp,
     ),
     queryFn: async () => {
-      const targetNote = resolvedNote!
-      const [supply, payoutRaw] = await Promise.all([
-        publicClient.readContract({ address: targetNote, abi: noteAbi, functionName: 'totalSupply' }),
-        publicClient
-          .readContract({ address: targetNote, abi: noteAbi, functionName: 'payoutPerShare' })
-          .catch(() => 0n),
-      ])
-      const payout = supply === 0n ? WAD : payoutRaw
+      let payout = WAD
+      if (resolvedNote) {
+        const supply = await publicClient.readContract({
+          address: resolvedNote, abi: noteAbi, functionName: 'totalSupply',
+        })
+        if (supply > 0n) {
+          payout = await publicClient.readContract({
+            address: resolvedNote, abi: noteAbi, functionName: 'payoutPerShare',
+          })
+        }
+      }
       const timeLeft =
         marketInfo!.market.maturity > marketInfo!.timestamp
           ? marketInfo!.market.maturity - marketInfo!.timestamp
           : 0n
       const state = {
-        note: targetNote,
+        note: previewToken!,
         cashBalance: parsedCurve.vLoan!,
         noteBalance: parsedCurve.vNote!,
         timeLeft,
@@ -314,8 +319,8 @@ export function useMakerWizard(initialDraftId?: string) {
       return { annualRate, marginalPrice: mPrice }
     },
     enabled:
-      !!resolvedNote &&
-      !!marketInfo &&
+      !!previewToken &&
+      !!marketInfo?.eligible &&
       !parsedCurve.error &&
       !!parsedCurve.data &&
       !!parsedCurve.vLoan &&
@@ -325,7 +330,7 @@ export function useMakerWizard(initialDraftId?: string) {
   })
 
   async function createCanonicalNote(): Promise<void> {
-    if (!wallet || !address || !marketInfo?.eligible || busy) return
+    if (!wallet || !address || !marketInfo?.eligible || resolvedNote || busy) return
     setBusy(true)
     setActiveOp('create-note')
     setError(null)
@@ -375,7 +380,7 @@ export function useMakerWizard(initialDraftId?: string) {
         registerKnownNoteAddress(deployedNote)
       }
       await marketQuery.refetch()
-      setStatus('Canonical mgNOTE resolved on chain.')
+      setStatus('Canonical mgNOTE deployed. Your desk is ready to deploy.')
     } catch (err) {
       setError(friendlyError(err))
     } finally {
@@ -782,6 +787,8 @@ export function useMakerWizard(initialDraftId?: string) {
     marketId,
     setMarketId: (id: string) => {
       setMarketId(id)
+      setStatus('')
+      setError(null)
       setCollateralIndex(0)
       setHookAddress(undefined)
       setNoteAddress(undefined)

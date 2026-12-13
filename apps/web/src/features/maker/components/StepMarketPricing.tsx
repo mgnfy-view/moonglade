@@ -109,14 +109,9 @@ export function StepMarketPricing({
           </p>
         ) : null}
         {wizard.marketInfo?.eligible && !wizard.resolvedNote && (
-          <button
-            type="button"
-            disabled={wizard.busy || !wizard.isConnected || wizard.isWrongChain}
-            onClick={() => void wizard.createCanonicalNote()}
-            className="mt-3 text-sm font-medium text-accent hover:underline disabled:opacity-45"
-          >
-            Deploy canonical note →
-          </button>
+          <p className="mt-3 text-[13px] leading-5 text-ink-secondary">
+            You’ll deploy this market’s <strong className="font-medium text-ink">canonical mgNOTE</strong> in the Launch step.
+          </p>
         )}
       </div>
 
@@ -151,7 +146,7 @@ export function StepMarketPricing({
       <div className="flex">
         <button
           type="button"
-          disabled={!wizard.marketInfo?.eligible || !wizard.resolvedNote || Boolean(wizard.parsedCurve.error)}
+          disabled={!wizard.marketInfo?.eligible || Boolean(wizard.parsedCurve.error)}
           onClick={onContinue}
           className="swiss-btn-primary w-full disabled:opacity-45"
         >
